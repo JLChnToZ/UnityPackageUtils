@@ -10,12 +10,9 @@ namespace JLChnToZ.UnityPackageUtil {
         public readonly bool isDirectory;
 
         static void RecursiveCreateDirectory(string assetPath) {
-            var pathSplitted = assetPath.Split('/', '\\');
-            var destPath = pathSplitted[0];
-            for (int i = 1, count = pathSplitted.Length - 1; i < count; i++) {
-                destPath = Path.Combine(destPath, pathSplitted[i]);
-                if (!Directory.Exists(destPath)) Directory.CreateDirectory(destPath);
-            }
+            string? directory = Path.GetDirectoryName(assetPath);
+            if (!string.IsNullOrEmpty(directory))
+                Directory.CreateDirectory(directory);
         }
 
         public AssetEntry(Guid guid, string path, object entry, object meta, bool isDirectory = false) {
