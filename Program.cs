@@ -1,14 +1,14 @@
 using System;
-using System.Diagnostics.CodeAnalysis;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using CommandLine;
 using DotNet.Globbing;
 
 namespace JLChnToZ.UnityPackageUtil {
-    class Options {
+    internal class Options {
         public string[] sources = Array.Empty<string>();
-        string[] filters = Array.Empty<string>();
-        Glob[]? globs;
+        private string[] filters = Array.Empty<string>();
+        private Glob[]? globs;
 
         [Value(0, MetaName = "source", Required = false, HelpText = "Source directory or Unity package")]
         public IEnumerable<string> Sources {
@@ -50,10 +50,10 @@ namespace JLChnToZ.UnityPackageUtil {
 
         public bool? CanReplace => DryRun ? false : ReplaceAll ? true : KeepAll ? false : null;
 
-        static string[] CopyValues(IEnumerable<string>? values) {
+        private static string[] CopyValues(IEnumerable<string>? values) {
             if (values == null) return Array.Empty<string>();
             if (values is ICollection<string> collection) {
-                var result = new string[collection.Count];
+                string[] result = new string[collection.Count];
                 collection.CopyTo(result, 0);
                 return result;
             }
@@ -64,7 +64,7 @@ namespace JLChnToZ.UnityPackageUtil {
     }
 
     [Verb("pack", aliases: new[] { "p" }, HelpText = "Pack or merge Unity packages")]
-    class PackOptions : Options {
+    internal class PackOptions : Options {
         [Option("icon", Required = false, HelpText = "Icon file, must be a PNG file")]
         public string? Icon { get; set; }
 
@@ -73,10 +73,10 @@ namespace JLChnToZ.UnityPackageUtil {
     }
 
     [Verb("extract", aliases: new[] { "e", "unpack" }, HelpText = "Extract Unity package")]
-    class ExtractOptions : Options { }
+    internal class ExtractOptions : Options { }
 
     [Verb("merge", HelpText = "Three-way merge Unity package versions into a destination project")]
-    sealed class MergeOptions {
+    internal sealed class MergeOptions {
         [Value(0, MetaName = "old-package", Required = true, HelpText = "Old upstream Unity package")]
         public string OldPackage { get; set; } = string.Empty;
 

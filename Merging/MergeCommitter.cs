@@ -2,11 +2,11 @@ using System;
 using System.IO;
 
 namespace JLChnToZ.UnityPackageUtil {
-    static class MergeCommitter {
+    internal static class MergeCommitter {
         public static void Preflight(string destination, MergeCommitPlan plan) {
             string root = Path.GetFullPath(destination);
             string rootPrefix = GetRootPrefix(root);
-            foreach (var operation in plan.Operations) {
+            foreach (var operation in plan.operations) {
                 string target = ResolveDestinationPath(root, rootPrefix, operation.RelativePath);
                 string? actualHash = MergeFileComparer.Fingerprint(target);
                 if (!string.Equals(actualHash, operation.ExistingHash, StringComparison.Ordinal))
@@ -21,8 +21,8 @@ namespace JLChnToZ.UnityPackageUtil {
             string root = Path.GetFullPath(destination);
             string rootPrefix = GetRootPrefix(root);
             int index = 0;
-            string backupRoot = session.BackupRoot;
-            foreach (var operation in plan.Operations) {
+            string backupRoot = session.backupRoot;
+            foreach (var operation in plan.operations) {
                 string target = ResolveDestinationPath(root, rootPrefix, operation.RelativePath);
                 if (File.Exists(target)) {
                     string backup = Path.Combine(backupRoot, $"{index}.backup");
@@ -34,11 +34,11 @@ namespace JLChnToZ.UnityPackageUtil {
                 index++;
             }
 
-            var applied = 0;
+            int applied = 0;
             try {
-                for (int i = 0; i < plan.Operations.Count; i++) {
+                for (int i = 0; i < plan.operations.Count; i++) {
                     applied = i + 1;
-                    var operation = plan.Operations[i];
+                    var operation = plan.operations[i];
                     beforeApply?.Invoke(i, operation);
                     string target = ResolveDestinationPath(root, rootPrefix, operation.RelativePath);
                     if (operation.Action == MergeAction.Deleted) {
@@ -53,7 +53,7 @@ namespace JLChnToZ.UnityPackageUtil {
                         }
                     }
                 }
-                foreach (var operation in plan.Operations) {
+                foreach (var operation in plan.operations) {
                     string target = ResolveDestinationPath(root, rootPrefix, operation.RelativePath);
                     if (operation.Action == MergeAction.Deleted) {
                         if (File.Exists(target) || Directory.Exists(target))
@@ -67,7 +67,7 @@ namespace JLChnToZ.UnityPackageUtil {
                 }
             } catch {
                 for (int i = applied - 1; i >= 0; i--) {
-                    var operation = plan.Operations[i];
+                    var operation = plan.operations[i];
                     string target = ResolveDestinationPath(root, rootPrefix, operation.RelativePath);
                     string backup = Path.Combine(backupRoot, $"{i}.backup");
                     if (File.Exists(target)) File.Delete(target);
@@ -88,10 +88,10 @@ namespace JLChnToZ.UnityPackageUtil {
             }
         }
 
-        static string GetRootPrefix(string root) =>
+        private static string GetRootPrefix(string root) =>
             root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
 
-        static string ResolveDestinationPath(string root, string rootPrefix, string relativePath) {
+        private static string ResolveDestinationPath(string root, string rootPrefix, string relativePath) {
             string result = Path.GetFullPath(Path.Combine(root, relativePath.Replace('/', Path.DirectorySeparatorChar)));
             if (!result.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(result, root, StringComparison.OrdinalIgnoreCase))
@@ -99,11 +99,11 @@ namespace JLChnToZ.UnityPackageUtil {
             return result;
         }
 
-        static void CopyDirectory(string source, string destination) {
+        private static void CopyDirectory(string source, string destination) {
             Directory.CreateDirectory(destination);
-            foreach (var directory in Directory.EnumerateDirectories(source))
+            foreach (string directory in Directory.EnumerateDirectories(source))
                 CopyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)));
-            foreach (var file in Directory.EnumerateFiles(source))
+            foreach (string file in Directory.EnumerateFiles(source))
                 File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), true);
         }
     }

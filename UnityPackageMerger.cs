@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 
 namespace JLChnToZ.UnityPackageUtil {
-    static class UnityPackageMerger {
+    internal static class UnityPackageMerger {
         public static int Merge(MergeOptions options) => Merge(options, null);
 
         internal static int Merge(MergeOptions options, IConflictResolver? resolverOverride) {
@@ -17,11 +17,11 @@ namespace JLChnToZ.UnityPackageUtil {
                 options.NewPackage = Path.GetFullPath(options.NewPackage);
                 options.Destination = Path.GetFullPath(options.Destination);
                 using var session = new MergeSession();
-                var oldInventory = MergeInventoryBuilder.FromPackage(options.OldPackage, session.OldRoot);
-                var newInventory = MergeInventoryBuilder.FromPackage(options.NewPackage, session.NewRoot);
+                var oldInventory = MergeInventoryBuilder.FromPackage(options.OldPackage, session.oldRoot);
+                var newInventory = MergeInventoryBuilder.FromPackage(options.NewPackage, session.newRoot);
                 var localInventory = MergeInventoryBuilder.FromProject(options.Destination);
                 var resolver = resolverOverride ?? new ConflictResolver(options.KeepLocal, options.KeepUpstream);
-                UnityYamlMergeRunner? yamlRunner = string.IsNullOrWhiteSpace(options.UnityYamlMerge)
+                var yamlRunner = string.IsNullOrWhiteSpace(options.UnityYamlMerge)
                     ? null
                     : new UnityYamlMergeRunner(options.UnityYamlMerge);
                 var plan = new MergeCommitPlan();
@@ -58,7 +58,7 @@ namespace JLChnToZ.UnityPackageUtil {
             return Report(result);
         }
 
-        static void PlanInventory(MergeInventory inventory, MergeInventory oldInventory,
+        private static void PlanInventory(MergeInventory inventory, MergeInventory oldInventory,
             MergeInventory newInventory, MergeInventory localInventory, MergeSession session,
             IConflictResolver resolver, UnityYamlMergeRunner? yamlRunner, TextThreeWayMerger textMerger,
             MergeCommitPlan plan,
@@ -74,14 +74,14 @@ namespace JLChnToZ.UnityPackageUtil {
             }
         }
 
-        static int CountChangedOperations(MergeCommitPlan plan) {
+        private static int CountChangedOperations(MergeCommitPlan plan) {
             int count = 0;
-            foreach (var operation in plan.Operations)
+            foreach (var operation in plan.operations)
                 if (operation.Action != MergeAction.Unchanged) count++;
             return count;
         }
 
-        static bool PlanAsset(Guid guid, MergeAsset? oldAsset, MergeAsset? newAsset, MergeAsset? localAsset,
+        private static bool PlanAsset(Guid guid, MergeAsset? oldAsset, MergeAsset? newAsset, MergeAsset? localAsset,
             MergeInventory localInventory, MergeSession session, IConflictResolver resolver,
             UnityYamlMergeRunner? yamlRunner, TextThreeWayMerger textMerger, MergeCommitPlan plan,
             HashSet<string> touched,
@@ -142,8 +142,7 @@ namespace JLChnToZ.UnityPackageUtil {
                 return true;
             }
 
-            string targetPath;
-            if (!TryMergePath(oldAsset?.path, newAsset.path, localAsset?.path, identity, resolver, result, out targetPath, out aborted))
+            if (!TryMergePath(oldAsset?.path, newAsset.path, localAsset?.path, identity, resolver, result, out string targetPath, out aborted))
                 return false;
             if (localInventory.TryGetPath(targetPath, out var owner) && owner != guid) {
                 var choice = resolver.Resolve($"{identity}: target path '{targetPath}' belongs to another destination GUID {owner:N}");
@@ -155,7 +154,7 @@ namespace JLChnToZ.UnityPackageUtil {
                 if (choice == MergeChoice.Local) return true;
             }
 
-            string resultFolder = Path.Combine(session.ResultRoot, guid.ToString("N"));
+            string resultFolder = Path.Combine(session.resultRoot, guid.ToString("N"));
             string assetOutput = Path.Combine(resultFolder, Path.GetFileName(targetPath));
             string metaOutput = assetOutput + ".meta";
             Directory.CreateDirectory(Path.GetDirectoryName(assetOutput)!);
@@ -171,7 +170,7 @@ namespace JLChnToZ.UnityPackageUtil {
             return true;
         }
 
-        static bool TryMergePath(string? baseline, string upstream, string? local, string identity,
+        private static bool TryMergePath(string? baseline, string upstream, string? local, string identity,
             IConflictResolver resolver, MergeResult result, out string path, out bool aborted) {
             aborted = false;
             if (local == null || string.Equals(baseline, local, StringComparison.OrdinalIgnoreCase)) {
@@ -198,7 +197,7 @@ namespace JLChnToZ.UnityPackageUtil {
             return false;
         }
 
-        static string? MergeContent(string? baseline, string? local, string upstream, string output,
+        private static string? MergeContent(string? baseline, string? local, string upstream, string output,
             string description, IConflictResolver resolver, UnityYamlMergeRunner? yamlRunner,
             TextThreeWayMerger textMerger, MergeResult result, out bool aborted) {
             aborted = false;
@@ -222,7 +221,7 @@ namespace JLChnToZ.UnityPackageUtil {
             if (baseline != null && File.Exists(baseline) && File.Exists(local) && File.Exists(upstream)) {
                 if (yamlRunner != null && MergeFileComparer.IsUnityYaml(baseline) &&
                     MergeFileComparer.IsUnityYaml(local) && MergeFileComparer.IsUnityYaml(upstream)) {
-                    if (yamlRunner.TryMerge(baseline, local, upstream, output, out var diagnostics))
+                    if (yamlRunner.TryMerge(baseline, local, upstream, output, out string? diagnostics))
                         return output;
                     if (!string.IsNullOrWhiteSpace(diagnostics))
                         result.AddMessage($"UnityYAMLMerge reported: {diagnostics}");
@@ -230,7 +229,7 @@ namespace JLChnToZ.UnityPackageUtil {
                     MergeFileComparer.IsLikelyText(upstream)) {
                     var textResult = textMerger.TryMerge(baseline, local, upstream, output);
                     if (textResult.IsClean) return output;
-                    if (!textResult.WasTooLarge) ReportTextConflicts(description, textResult);
+                    if (!textResult.wasTooLarge) ReportTextConflicts(description, textResult);
                     string? resolved = ResolveTextConflict(local, upstream, output, textResult, description,
                         resolver, result, out aborted);
                     if (resolved != null || aborted) return resolved;
@@ -252,16 +251,16 @@ namespace JLChnToZ.UnityPackageUtil {
             return null;
         }
 
-        static string? ResolveTextConflict(string local, string upstream, string output,
+        private static string? ResolveTextConflict(string local, string upstream, string output,
             TextMergeResult textResult, string description, IConflictResolver resolver,
             MergeResult result, out bool aborted) {
             aborted = false;
-            if (textResult.WasTooLarge)
+            if (textResult.wasTooLarge)
                 result.AddMessage($"{description}: text is too large for the bounded automatic merge; manual choice required.");
             while (true) {
                 var choice = resolver.Resolve(
                     $"{description}: both destination and upstream changed the same text",
-                    textResult.WasTooLarge ? null : output);
+                    textResult.wasTooLarge ? null : output);
                 if (choice == MergeChoice.Edit) {
                     if (!ReportRemainingConflictMarkers(output)) {
                         Console.Error.WriteLine($"Resolved {description}; continuing with the edited file.");
@@ -283,59 +282,59 @@ namespace JLChnToZ.UnityPackageUtil {
             }
         }
 
-        static void ReportTextConflicts(string description, TextMergeResult textResult) {
-            const int MaxHunks = 20;
-            const int MaxLinesPerSide = 40;
-            Console.Error.WriteLine($"Text conflicts in {description} ({textResult.Conflicts.Length} hunk(s)):");
-            int count = Math.Min(textResult.Conflicts.Length, MaxHunks);
+        private static void ReportTextConflicts(string description, TextMergeResult textResult) {
+            const int maxHunks = 20;
+            const int maxLinesPerSide = 40;
+            Console.Error.WriteLine($"Text conflicts in {description} ({textResult.conflicts.Length} hunk(s)):");
+            int count = Math.Min(textResult.conflicts.Length, maxHunks);
             for (int i = 0; i < count; i++) {
-                var conflict = textResult.Conflicts[i];
+                var conflict = textResult.conflicts[i];
                 Console.Error.WriteLine(
-                    $"  Hunk {i + 1}: old line {conflict.BaseLine}, " +
-                    $"local line {conflict.LocalLine}, upstream line {conflict.UpstreamLine}");
-                Console.Error.WriteLine($"    <<<<<<< LOCAL (line {conflict.LocalLine})");
-                PrintConflictLines(conflict.LocalLines, MaxLinesPerSide);
+                    $"  Hunk {i + 1}: old line {conflict.baseLine}, " +
+                    $"local line {conflict.localLine}, upstream line {conflict.upstreamLine}");
+                Console.Error.WriteLine($"    <<<<<<< LOCAL (line {conflict.localLine})");
+                PrintConflictLines(conflict.localLines, maxLinesPerSide);
                 Console.Error.WriteLine("    =======");
-                PrintConflictLines(conflict.UpstreamLines, MaxLinesPerSide);
-                Console.Error.WriteLine($"    >>>>>>> UPSTREAM (line {conflict.UpstreamLine})");
+                PrintConflictLines(conflict.upstreamLines, maxLinesPerSide);
+                Console.Error.WriteLine($"    >>>>>>> UPSTREAM (line {conflict.upstreamLine})");
             }
-            if (count < textResult.Conflicts.Length)
-                Console.Error.WriteLine($"  ... {textResult.Conflicts.Length - count} additional hunk(s) omitted.");
-            Console.Error.WriteLine($"  Staged conflict file: {textResult.OutputPath}");
+            if (count < textResult.conflicts.Length)
+                Console.Error.WriteLine($"  ... {textResult.conflicts.Length - count} additional hunk(s) omitted.");
+            Console.Error.WriteLine($"  Staged conflict file: {textResult.outputPath}");
         }
 
-        static void PrintConflictLines(string[] lines, int maximum) {
+        private static void PrintConflictLines(string[] lines, int maximum) {
             int count = Math.Min(lines.Length, maximum);
             for (int i = 0; i < count; i++) Console.Error.WriteLine($"    {lines[i]}");
             if (count < lines.Length) Console.Error.WriteLine($"    ... {lines.Length - count} line(s) omitted.");
         }
 
-        static bool ReportRemainingConflictMarkers(string path) {
-            const int MaxLocations = 20;
+        private static bool ReportRemainingConflictMarkers(string path) {
+            const int maxLocations = 20;
             using var reader = File.OpenText(path);
             int count = 0;
             int lineNumber = 0;
             for (string? line; (line = reader.ReadLine()) != null;) {
                 lineNumber++;
-                var trimmed = line.TrimStart();
+                string trimmed = line.TrimStart();
                 if (trimmed.StartsWith("<<<<<<<", StringComparison.Ordinal) ||
                     trimmed.StartsWith("=======", StringComparison.Ordinal) ||
                     trimmed.StartsWith(">>>>>>>", StringComparison.Ordinal)) {
                     if (count == 0)
                         Console.Error.WriteLine($"The edited file still contains conflict markers: {path}");
-                    if (count < MaxLocations)
+                    if (count < maxLocations)
                         Console.Error.WriteLine($"  line {lineNumber}: {trimmed}");
                     count++;
                 }
             }
-            if (count > MaxLocations)
-                Console.Error.WriteLine($"  ... {count - MaxLocations} additional marker(s).");
+            if (count > maxLocations)
+                Console.Error.WriteLine($"  ... {count - maxLocations} additional marker(s).");
             return count > 0;
         }
 
-        static void StageSelectedPair(Guid guid, string path, string asset, string meta, MergeAsset? local,
+        private static void StageSelectedPair(Guid guid, string path, string asset, string meta, MergeAsset? local,
             MergeInventory localInventory, MergeSession session, MergeCommitPlan plan, HashSet<string> touched) {
-            string folder = Path.Combine(session.ResultRoot, guid.ToString("N"));
+            string folder = Path.Combine(session.resultRoot, guid.ToString("N"));
             Directory.CreateDirectory(folder);
             string assetOutput = Path.Combine(folder, Path.GetFileName(path));
             string metaOutput = assetOutput + ".meta";
@@ -344,7 +343,7 @@ namespace JLChnToZ.UnityPackageUtil {
             StageFinalPair(path, assetOutput, metaOutput, local, localInventory, plan, touched);
         }
 
-        static void StageFinalPair(string path, string stagedAsset, string stagedMeta, MergeAsset? local,
+        private static void StageFinalPair(string path, string stagedAsset, string stagedMeta, MergeAsset? local,
             MergeInventory localInventory, MergeCommitPlan plan, HashSet<string> touched) {
             if (local != null && !string.Equals(local.path, path, StringComparison.OrdinalIgnoreCase)) {
                 AddDeletion(plan, touched, local.path, localInventory, null);
@@ -353,14 +352,14 @@ namespace JLChnToZ.UnityPackageUtil {
             AddFileOperation($"{path}.meta", stagedMeta, plan, touched, localInventory);
         }
 
-        static void AddDeletion(MergeCommitPlan plan, HashSet<string> touched, string path,
+        private static void AddDeletion(MergeCommitPlan plan, HashSet<string> touched, string path,
             MergeInventory localInventory, MergeResult? result) {
             AddDeleteOperation(path, plan, touched, localInventory);
             AddDeleteOperation($"{path}.meta", plan, touched, localInventory);
             result?.AddMessage($"Deleted {path}");
         }
 
-        static void AddDeleteOperation(string path, MergeCommitPlan plan, HashSet<string> touched,
+        private static void AddDeleteOperation(string path, MergeCommitPlan plan, HashSet<string> touched,
             MergeInventory localInventory) {
             if (!touched.Add(path)) return;
             bool isMeta = path.EndsWith(".meta", StringComparison.OrdinalIgnoreCase);
@@ -373,7 +372,7 @@ namespace JLChnToZ.UnityPackageUtil {
             plan.Add(path, null, MergeAction.Deleted, hash);
         }
 
-        static void AddFileOperation(string path, string staged, MergeCommitPlan plan,
+        private static void AddFileOperation(string path, string staged, MergeCommitPlan plan,
             HashSet<string> touched, MergeInventory localInventory) {
             if (!touched.Add(path)) return;
             bool isMeta = path.EndsWith(".meta", StringComparison.OrdinalIgnoreCase);
@@ -391,12 +390,12 @@ namespace JLChnToZ.UnityPackageUtil {
             plan.Add(path, staged, existingAsset == null ? MergeAction.Added : MergeAction.Modified, existingHash);
         }
 
-        static bool AssetsEqual(MergeAsset left, MergeAsset right) =>
+        private static bool AssetsEqual(MergeAsset left, MergeAsset right) =>
             string.Equals(left.path, right.path, StringComparison.OrdinalIgnoreCase) &&
             MergeAssetsEqual(left.assetPath, right.assetPath) &&
             MergeAssetsEqual(left.metaPath, right.metaPath);
 
-        static bool MergeAssetsEqual(string? left, string? right) {
+        private static bool MergeAssetsEqual(string? left, string? right) {
             if (left == null || right == null) return left == right;
             bool leftDirectory = Directory.Exists(left);
             bool rightDirectory = Directory.Exists(right);
@@ -404,7 +403,7 @@ namespace JLChnToZ.UnityPackageUtil {
             return MergeFileComparer.AreEqual(left, right);
         }
 
-        static void CopyAsset(string source, string output) {
+        private static void CopyAsset(string source, string output) {
             Directory.CreateDirectory(Path.GetDirectoryName(output)!);
             if (Directory.Exists(source)) {
                 Directory.CreateDirectory(output);
@@ -413,9 +412,9 @@ namespace JLChnToZ.UnityPackageUtil {
             }
         }
 
-        static int Report(MergeResult result) {
-            foreach (var message in result.Messages) Console.WriteLine(message);
-            foreach (var issue in result.Issues) Console.Error.WriteLine(issue);
+        private static int Report(MergeResult result) {
+            foreach (string message in result.Messages) Console.WriteLine(message);
+            foreach (string issue in result.Issues) Console.Error.WriteLine(issue);
             if (result.Issues.Count == 0) Console.WriteLine("Merge completed successfully.");
             return (int)result.ExitCode;
         }

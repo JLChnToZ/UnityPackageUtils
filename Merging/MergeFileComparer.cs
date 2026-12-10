@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 
 namespace JLChnToZ.UnityPackageUtil {
-    static class MergeFileComparer {
+    internal static class MergeFileComparer {
         public static bool AreEqual(string? left, string? right) {
             if (left == null || right == null) return left == right;
             var leftInfo = new FileInfo(left);
@@ -24,7 +24,7 @@ namespace JLChnToZ.UnityPackageUtil {
             }
         }
 
-        static bool SpansEqual(ReadOnlySpan<byte> left, ReadOnlySpan<byte> right) {
+        private static bool SpansEqual(ReadOnlySpan<byte> left, ReadOnlySpan<byte> right) {
             if (left.Length != right.Length) return false;
             for (int i = 0; i < left.Length; i++)
                 if (left[i] != right[i]) return false;
@@ -48,7 +48,7 @@ namespace JLChnToZ.UnityPackageUtil {
             int count = stream.Read(buffer);
             if (count == 0) return true;
             int control = 0;
-            foreach (var value in buffer[..count]) {
+            foreach (byte value in buffer[..count]) {
                 if (value == 0) return false;
                 if (value < 9 || value > 13 && value < 32) control++;
             }
@@ -59,11 +59,11 @@ namespace JLChnToZ.UnityPackageUtil {
             if (!IsLikelyText(path)) return false;
             using var stream = File.OpenRead(path);
             using var reader = new StreamReader(stream, Encoding.UTF8, true, 1024, true);
-            var firstLine = reader.ReadLine() ?? string.Empty;
+            string firstLine = reader.ReadLine() ?? string.Empty;
             if (firstLine.StartsWith("%YAML", StringComparison.Ordinal) ||
                 firstLine.StartsWith("fileFormatVersion:", StringComparison.Ordinal))
                 return true;
-            var extension = Path.GetExtension(path);
+            string extension = Path.GetExtension(path);
             return extension.Equals(".unity", StringComparison.OrdinalIgnoreCase) ||
                 extension.Equals(".prefab", StringComparison.OrdinalIgnoreCase) ||
                 extension.Equals(".asset", StringComparison.OrdinalIgnoreCase) ||

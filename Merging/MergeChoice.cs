@@ -1,5 +1,5 @@
 namespace JLChnToZ.UnityPackageUtil {
-    enum MergeChoice {
+    internal enum MergeChoice {
         None,
         Local,
         Upstream,

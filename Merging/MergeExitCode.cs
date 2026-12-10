@@ -1,5 +1,5 @@
 namespace JLChnToZ.UnityPackageUtil {
-    enum MergeExitCode {
+    internal enum MergeExitCode {
         Success = 0,
         InvalidArguments = 2,
         Conflict = 3,

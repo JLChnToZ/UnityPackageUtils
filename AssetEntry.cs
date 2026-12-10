@@ -9,7 +9,7 @@ namespace JLChnToZ.UnityPackageUtil {
         public readonly object entry, meta;
         public readonly bool isDirectory;
 
-        static void RecursiveCreateDirectory(string assetPath) {
+        private static void RecursiveCreateDirectory(string assetPath) {
             string? directory = Path.GetDirectoryName(assetPath);
             if (!string.IsNullOrEmpty(directory))
                 Directory.CreateDirectory(directory);
@@ -25,15 +25,15 @@ namespace JLChnToZ.UnityPackageUtil {
 
         public void WriteTo(TarOutputStream destStream) {
             Console.WriteLine($"{path} (GUID: {guid})");
-            var guidStr = guid.ToString("N");
+            string guidStr = guid.ToString("N");
             UnityPackagePacker.WriteFile(path, $"{guidStr}/pathname", destStream);
             if (!isDirectory)
                 UnityPackagePacker.WriteFile(entry, $"{guidStr}/asset", destStream);
             UnityPackagePacker.WriteFile(meta, $"{guidStr}/asset.meta", destStream);
         }
-        
+
         public void WriteTo(string destFolder, ref bool? replace) {
-            var assetPath = Path.Combine(destFolder, path);
+            string assetPath = Path.Combine(destFolder, path);
             RecursiveCreateDirectory(assetPath);
             if (isDirectory) {
                 if (File.Exists(assetPath))
@@ -41,7 +41,7 @@ namespace JLChnToZ.UnityPackageUtil {
                 if (File.Exists($"{assetPath}.meta") &&
                     !Utils.PromptReplace(ref replace, $"Folder metadata already exists: {assetPath}.meta")) return;
                 Directory.CreateDirectory(assetPath);
-                File.WriteAllText($"{assetPath}.meta", meta as string, Utils.UTF8NoBOMEncoding);
+                File.WriteAllText($"{assetPath}.meta", meta as string, Utils.utf8NoBOMEncoding);
                 Console.WriteLine($"{path} (GUID: {guid})");
                 return;
             }
@@ -55,7 +55,7 @@ namespace JLChnToZ.UnityPackageUtil {
             assetStream.CopyTo(outfs);
             if (assetStream.Length < outfs.Length) outfs.SetLength(assetStream.Length);
             assetStream.Dispose();
-            File.WriteAllText($"{assetPath}.meta", meta as string, Utils.UTF8NoBOMEncoding);
+            File.WriteAllText($"{assetPath}.meta", meta as string, Utils.utf8NoBOMEncoding);
         }
     }
 }

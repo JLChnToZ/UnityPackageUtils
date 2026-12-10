@@ -1,21 +1,21 @@
 using System;
-using System.IO;
 using System.Collections.Generic;
+using System.IO;
+using DotNet.Globbing;
 using ICSharpCode.SharpZipLib.GZip;
 using ICSharpCode.SharpZipLib.Tar;
-using DotNet.Globbing;
 
 namespace JLChnToZ.UnityPackageUtil {
-    class UnityPackageUnpacker {
-        readonly Dictionary<Guid, string> existingGuids = new();
-        readonly string? destFolder;
-        readonly Glob[]? filters;
-        bool? replace;
+    internal class UnityPackageUnpacker {
+        private readonly Dictionary<Guid, string> existingGuids = new();
+        private readonly string? destFolder;
+        private readonly Glob[]? filters;
+        private bool? replace;
 
         public static int Extract(ExtractOptions options) {
-            var destPath = options.Dest;
+            string? destPath = options.Dest;
             UnityPackageUnpacker? unpacker = null;
-            foreach (var srcPath in options.sources) {
+            foreach (string srcPath in options.sources) {
                 if (string.IsNullOrEmpty(destPath))
                     destPath = Path.GetDirectoryName(srcPath)!;
                 unpacker ??= new UnityPackageUnpacker(destPath, options.GlobFilters, options.CanReplace);
@@ -27,10 +27,10 @@ namespace JLChnToZ.UnityPackageUtil {
 
         public static IEnumerable<AssetEntry> EnumerateUnityPackage(Stream stream, bool rejectIncomplete = false) {
             using var gzStream = new GZipInputStream(stream);
-            using var tarStream = new TarInputStream(gzStream, Utils.UTF8NoBOMEncoding);
+            using var tarStream = new TarInputStream(gzStream, Utils.utf8NoBOMEncoding);
             var fileMap = new Dictionary<Guid, (Stream? assetStream, string? meta, string? pathName)>();
             for (TarEntry entry; (entry = tarStream.GetNextEntry()) != null;) {
-                var pathSplitted = entry.Name.Split('/', '\\');
+                string[] pathSplitted = entry.Name.Split('/', '\\');
                 int offset = 0;
                 for (int i = 0; i < pathSplitted.Length; i++) {
                     if (string.IsNullOrEmpty(pathSplitted[i]) || pathSplitted[i] == ".")
@@ -56,7 +56,7 @@ namespace JLChnToZ.UnityPackageUtil {
                             using var ms = new MemoryStream();
                             tarStream.CopyEntryContents(ms);
                             ms.Seek(0, SeekOrigin.Begin);
-                            using var streamReader = new StreamReader(ms, Utils.UTF8NoBOMEncoding);
+                            using var streamReader = new StreamReader(ms, Utils.utf8NoBOMEncoding);
                             data.meta = streamReader.ReadToEnd();
                             break;
                         }
@@ -64,7 +64,7 @@ namespace JLChnToZ.UnityPackageUtil {
                             using var ms = new MemoryStream();
                             tarStream.CopyEntryContents(ms);
                             ms.Seek(0, SeekOrigin.Begin);
-                            using var streamReader = new StreamReader(ms, Utils.UTF8NoBOMEncoding);
+                            using var streamReader = new StreamReader(ms, Utils.utf8NoBOMEncoding);
                             data.pathName = streamReader.ReadLine();
                             break;
                         }
@@ -91,7 +91,7 @@ namespace JLChnToZ.UnityPackageUtil {
             }
         }
 
-        static bool IsFolderMetadata(string metadata) {
+        private static bool IsFolderMetadata(string metadata) {
             using var reader = new StringReader(metadata);
             for (string? line; (line = reader.ReadLine()) != null;) {
                 int colon = line.IndexOf(':');
@@ -121,7 +121,7 @@ namespace JLChnToZ.UnityPackageUtil {
                     Console.WriteLine($"{entry.path} (GUID: {entry.guid})");
                     continue;
                 }
-                if (existingGuids.TryGetValue(entry.guid, out var path) &&
+                if (existingGuids.TryGetValue(entry.guid, out string? path) &&
                     !Utils.PromptReplace(ref replace, $"File with same GUID already exists: {entry.guid}\nExisting: {path}\nNew: {entry.path}")) {
                     Console.WriteLine($"(Ignored) {entry.path} (Duplicate GUID: {entry.guid})");
                     continue;
@@ -131,24 +131,24 @@ namespace JLChnToZ.UnityPackageUtil {
             }
         }
 
-        void GatherDuplicateGuids() {
+        private void GatherDuplicateGuids() {
             if (!string.IsNullOrEmpty(destFolder) && Directory.Exists(destFolder)) {
                 var directoryQueue = new Queue<string>();
                 directoryQueue.Enqueue(Path.Combine(destFolder, "Assets"));
                 directoryQueue.Enqueue(Path.Combine(destFolder, "Packages"));
                 directoryQueue.Enqueue(Path.Combine(destFolder, "Library/PackageCache"));
-                while (directoryQueue.TryDequeue(out var directory)) {
+                while (directoryQueue.TryDequeue(out string? directory)) {
                     if (!Directory.Exists(directory)) continue;
-                    var dirName = Path.GetFileName(directory);
+                    string dirName = Path.GetFileName(directory);
                     if (dirName.EndsWith('~')) continue;
                     if (dirName.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) continue;
                     if (string.Equals(dirName, "cvs", StringComparison.OrdinalIgnoreCase)) continue;
                     if (dirName.StartsWith('.') && !Path.GetRelativePath(destFolder, directory).Replace('\\', '/').StartsWith("Assets/StreamingAssets")) continue;
-                    foreach (var subDir in Directory.EnumerateDirectories(directory))
+                    foreach (string subDir in Directory.EnumerateDirectories(directory))
                         directoryQueue.Enqueue(subDir);
-                    foreach (var assetPath in Directory.EnumerateFiles(directory, "*.meta")) {
+                    foreach (string assetPath in Directory.EnumerateFiles(directory, "*.meta")) {
                         if (!Utils.TryFindGuidFromFile(assetPath[..^5], out _, out var guid)) continue;
-                        if (existingGuids.TryGetValue(guid, out var path))
+                        if (existingGuids.TryGetValue(guid, out string? path))
                             Console.WriteLine($"(Warning) Duplicate GUID found on destination: {guid}\nExisting: {path}\nNew: {Path.GetRelativePath(destFolder, assetPath)}");
                         else
                             existingGuids.Add(guid, Path.GetRelativePath(destFolder, assetPath));

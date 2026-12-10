@@ -4,11 +4,11 @@ using System.Diagnostics;
 using System.IO;
 
 namespace JLChnToZ.UnityPackageUtil {
-    interface IExternalProcessRunner {
-        int Run(string executable, IReadOnlyList<string> arguments, out string diagnostics);
+    internal interface IExternalProcessRunner {
+        public int Run(string executable, IReadOnlyList<string> arguments, out string diagnostics);
     }
 
-    sealed class ExternalProcessRunner : IExternalProcessRunner {
+    internal sealed class ExternalProcessRunner : IExternalProcessRunner {
         public int Run(string executable, IReadOnlyList<string> arguments, out string diagnostics) {
             var startInfo = new ProcessStartInfo(executable) {
                 UseShellExecute = false,
@@ -29,9 +29,9 @@ namespace JLChnToZ.UnityPackageUtil {
         }
     }
 
-    sealed class UnityYamlMergeRunner {
-        readonly string executable;
-        readonly IExternalProcessRunner processRunner;
+    internal sealed class UnityYamlMergeRunner {
+        private readonly string executable;
+        private readonly IExternalProcessRunner processRunner;
 
         public UnityYamlMergeRunner(string executable, IExternalProcessRunner? processRunner = null) {
             this.executable = Path.GetFullPath(executable);
@@ -54,10 +54,10 @@ namespace JLChnToZ.UnityPackageUtil {
             return exitCode == 0 && !ContainsConflictMarkers(outputPath);
         }
 
-        static bool ContainsConflictMarkers(string path) {
+        private static bool ContainsConflictMarkers(string path) {
             using var reader = File.OpenText(path);
             for (string? line; (line = reader.ReadLine()) != null;) {
-                var trimmed = line.TrimStart();
+                string trimmed = line.TrimStart();
                 if (trimmed.StartsWith("<<<<<<<", StringComparison.Ordinal) ||
                     trimmed.StartsWith("=======", StringComparison.Ordinal) ||
                     trimmed.StartsWith(">>>>>>>", StringComparison.Ordinal))

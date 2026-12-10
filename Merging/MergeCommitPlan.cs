@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 
 namespace JLChnToZ.UnityPackageUtil {
-    sealed record MergeCommitOperation(string RelativePath, string? StagedPath, MergeAction Action, string? ExistingHash);
+    internal sealed record MergeCommitOperation(string RelativePath, string? StagedPath, MergeAction Action, string? ExistingHash);
 
-    sealed class MergeCommitPlan {
-        public List<MergeCommitOperation> Operations { get; } = new();
+    internal sealed class MergeCommitPlan {
+        public readonly List<MergeCommitOperation> operations = new();
 
         public void Add(string relativePath, string? stagedPath, MergeAction action, string? existingHash) {
             if (Path.IsPathRooted(relativePath) || relativePath.Length == 0 ||
@@ -22,7 +22,7 @@ namespace JLChnToZ.UnityPackageUtil {
                     throw new InvalidDataException($"Unsafe merge path: {relativePath}");
                 start = i + 1;
             }
-            Operations.Add(new(relativePath, stagedPath, action, existingHash));
+            operations.Add(new(relativePath, stagedPath, action, existingHash));
         }
     }
 }

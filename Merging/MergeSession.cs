@@ -2,30 +2,30 @@ using System;
 using System.IO;
 
 namespace JLChnToZ.UnityPackageUtil {
-    sealed class MergeSession : IDisposable {
-        public string Root { get; }
-        public string OldRoot { get; }
-        public string NewRoot { get; }
-        public string ResultRoot { get; }
-        public string BackupRoot { get; }
+    internal sealed class MergeSession : IDisposable {
+        public readonly string root;
+        public readonly string oldRoot;
+        public readonly string newRoot;
+        public readonly string resultRoot;
+        public readonly string backupRoot;
 
         public MergeSession() {
-            Root = Path.Combine(Path.GetTempPath(), "UnityPackageUtil", Guid.NewGuid().ToString("N"));
-            OldRoot = Path.Combine(Root, "old");
-            NewRoot = Path.Combine(Root, "new");
-            ResultRoot = Path.Combine(Root, "result");
-            BackupRoot = Path.Combine(Root, "backup");
-            Directory.CreateDirectory(OldRoot);
-            Directory.CreateDirectory(NewRoot);
-            Directory.CreateDirectory(ResultRoot);
-            Directory.CreateDirectory(BackupRoot);
+            root = Path.Combine(Path.GetTempPath(), "UnityPackageUtil", Guid.NewGuid().ToString("N"));
+            oldRoot = Path.Combine(root, "old");
+            newRoot = Path.Combine(root, "new");
+            resultRoot = Path.Combine(root, "result");
+            backupRoot = Path.Combine(root, "backup");
+            Directory.CreateDirectory(oldRoot);
+            Directory.CreateDirectory(newRoot);
+            Directory.CreateDirectory(resultRoot);
+            Directory.CreateDirectory(backupRoot);
         }
 
         public void Dispose() {
             try {
-                if (Directory.Exists(Root)) Directory.Delete(Root, true);
+                if (Directory.Exists(root)) Directory.Delete(root, true);
             } catch {
-                Console.Error.WriteLine($"Warning: failed to remove merge staging directory: {Root}");
+                Console.Error.WriteLine($"Warning: failed to remove merge staging directory: {root}");
             }
         }
     }

@@ -3,21 +3,21 @@ using System.Diagnostics;
 using System.IO;
 
 namespace JLChnToZ.UnityPackageUtil {
-    interface IConflictResolver {
-        MergeChoice Resolve(string description, string? editablePath = null);
+    internal interface IConflictResolver {
+        public MergeChoice Resolve(string description, string? editablePath = null);
     }
 
-    interface IConflictFileEditor {
-        bool TryOpen(string path, out string error);
+    internal interface IConflictFileEditor {
+        public bool TryOpen(string path, out string error);
     }
 
-    interface IConflictInput {
-        bool IsInteractive { get; }
-        ConsoleKeyInfo ReadKey();
-        void WaitForEnter();
+    internal interface IConflictInput {
+        public bool IsInteractive { get; }
+        public ConsoleKeyInfo ReadKey();
+        public void WaitForEnter();
     }
 
-    sealed class ConsoleConflictInput : IConflictInput {
+    internal sealed class ConsoleConflictInput : IConflictInput {
         public bool IsInteractive => !Console.IsInputRedirected && !Console.IsOutputRedirected;
         public ConsoleKeyInfo ReadKey() => Console.ReadKey(true);
         public void WaitForEnter() {
@@ -25,7 +25,7 @@ namespace JLChnToZ.UnityPackageUtil {
         }
     }
 
-    sealed class SystemConflictFileEditor : IConflictFileEditor {
+    internal sealed class SystemConflictFileEditor : IConflictFileEditor {
         public bool TryOpen(string path, out string error) {
             try {
                 var startInfo = new ProcessStartInfo(path) {
@@ -43,12 +43,12 @@ namespace JLChnToZ.UnityPackageUtil {
         }
     }
 
-    sealed class ConflictResolver : IConflictResolver {
-        readonly bool keepLocal;
-        readonly bool keepUpstream;
-        readonly IConflictFileEditor editor;
-        readonly IConflictInput input;
-        MergeChoice chooseAll = MergeChoice.None;
+    internal sealed class ConflictResolver : IConflictResolver {
+        private readonly bool keepLocal;
+        private readonly bool keepUpstream;
+        private readonly IConflictFileEditor editor;
+        private readonly IConflictInput input;
+        private MergeChoice chooseAll = MergeChoice.None;
 
         public ConflictResolver(bool keepLocal, bool keepUpstream, IConflictFileEditor? editor = null,
             IConflictInput? input = null) {

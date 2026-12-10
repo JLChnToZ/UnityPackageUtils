@@ -1,22 +1,22 @@
 using System;
-using System.IO;
 using System.Collections.Generic;
+using System.IO;
+using DotNet.Globbing;
 using ICSharpCode.SharpZipLib.GZip;
 using ICSharpCode.SharpZipLib.Tar;
-using DotNet.Globbing;
 
 namespace JLChnToZ.UnityPackageUtil {
-    class UnityPackagePacker : IDisposable {
-        readonly Dictionary<Guid, AssetEntry> assetEntries = new();
-        readonly Dictionary<string, Guid> pathGuidMap = new(StringComparer.OrdinalIgnoreCase);
-        readonly Stack<(FileSystemInfo entry, bool isUnityPackage)> pendingStack = new();
-        readonly HashSet<string> processedFiles = new();
-        readonly string srcDirectoryPath;
-        readonly Glob[]? filters;
-        bool? replace;
-        TarOutputStream? tarStream;
-        GZipOutputStream? gzipStream;
-        int compressionLevel = 5;
+    internal class UnityPackagePacker : IDisposable {
+        private readonly Dictionary<Guid, AssetEntry> assetEntries = new();
+        private readonly Dictionary<string, Guid> pathGuidMap = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Stack<(FileSystemInfo entry, bool isUnityPackage)> pendingStack = new();
+        private readonly HashSet<string> processedFiles = new();
+        private readonly string srcDirectoryPath;
+        private readonly Glob[]? filters;
+        private bool? replace;
+        private TarOutputStream? tarStream;
+        private GZipOutputStream? gzipStream;
+        private int compressionLevel = 5;
 
         public int CompressionLevel {
             get {
@@ -31,11 +31,11 @@ namespace JLChnToZ.UnityPackageUtil {
         }
 
         public static int Pack(PackOptions options) {
-            var srcPath = options.sources;
-            var destPath = options.Dest;
+            string[]? srcPath = options.sources;
+            string? destPath = options.Dest;
             if (string.IsNullOrEmpty(destPath)) {
                 if (srcPath != null && srcPath.Length > 0) {
-                    var name = Path.GetFileName(srcPath[0]);
+                    string name = Path.GetFileName(srcPath[0]);
                     if (string.IsNullOrEmpty(name)) name = Path.GetFileName(srcPath[0].TrimEnd(Path.DirectorySeparatorChar));
                     destPath = $"{name}.unitypackage";
                 } else
@@ -44,7 +44,7 @@ namespace JLChnToZ.UnityPackageUtil {
             }
             if (srcPath == null || srcPath.Length == 0) {
                 Console.WriteLine("No source specified, will pack current directory");
-                var cwd = Path.GetDirectoryName(Path.Combine(Directory.GetCurrentDirectory(), destPath))!;
+                string cwd = Path.GetDirectoryName(Path.Combine(Directory.GetCurrentDirectory(), destPath))!;
                 if (IsUnityProject(cwd))
                     srcPath = new string[] {
                     Path.Combine(cwd, "Assets"),
@@ -66,32 +66,31 @@ namespace JLChnToZ.UnityPackageUtil {
             return 0;
         }
 
-        static bool IsUnityProject(string path) =>
+        private static bool IsUnityProject(string path) =>
             Directory.Exists(Path.Join(path, "Assets")) &&
             Directory.Exists(Path.Join(path, "Packages")) &&
             Directory.Exists(Path.Join(path, "ProjectSettings")) &&
             File.Exists(Path.Join(path, "ProjectSettings", "ProjectVersion.txt"));
-        
-        static string FindUnityProjectRootPath(string[]? filePaths) {
+
+        private static string FindUnityProjectRootPath(string[]? filePaths) {
             ArraySegment<string> rootPathSplitted = default;
-            var cwd = Directory.GetCurrentDirectory();
+            string cwd = Directory.GetCurrentDirectory();
             if (filePaths == null || filePaths.Length == 0)
                 rootPathSplitted = cwd.Split(Path.DirectorySeparatorChar);
             else
-                foreach (var path in filePaths) {
-                    var dirPath = Path.IsPathRooted(path) ? path : Path.Combine(cwd, path);
+                foreach (string path in filePaths) {
+                    string dirPath = Path.IsPathRooted(path) ? path : Path.Combine(cwd, path);
                     if (dirPath.EndsWith(".unitypackage", StringComparison.OrdinalIgnoreCase) &&
                         !File.Exists($"{dirPath}.meta")) continue;
                     if (!Directory.Exists(dirPath)) {
-                        if (File.Exists(dirPath)) dirPath = Path.GetDirectoryName(dirPath)!;
-                        else throw new ArgumentException($"Path not found: {dirPath}");
+                        dirPath = File.Exists(dirPath) ? Path.GetDirectoryName(dirPath)! : throw new ArgumentException($"Path not found: {dirPath}");
                     }
-                    var dirPathSplitted = dirPath.Split(Path.DirectorySeparatorChar);
+                    string[] dirPathSplitted = dirPath.Split(Path.DirectorySeparatorChar);
                     if (rootPathSplitted.Array == null) {
                         rootPathSplitted = dirPathSplitted;
                         continue;
                     }
-                    var minCount = Math.Min(rootPathSplitted.Count, dirPathSplitted.Length);
+                    int minCount = Math.Min(rootPathSplitted.Count, dirPathSplitted.Length);
                     int i;
                     for (i = 0; i < minCount; i++)
                         if (!string.Equals(rootPathSplitted[i], dirPathSplitted[i], StringComparison.OrdinalIgnoreCase))
@@ -101,7 +100,7 @@ namespace JLChnToZ.UnityPackageUtil {
                 }
             if (rootPathSplitted.Array == null) return cwd;
             while (rootPathSplitted.Array != null && rootPathSplitted.Count > 0) {
-                var currentDirectory = string.Join(Path.DirectorySeparatorChar, rootPathSplitted.Array, 0, rootPathSplitted.Count);
+                string currentDirectory = string.Join(Path.DirectorySeparatorChar, rootPathSplitted.Array, 0, rootPathSplitted.Count);
                 if (IsUnityProject(currentDirectory))
                     return currentDirectory;
                 rootPathSplitted = new ArraySegment<string>(rootPathSplitted.Array, 0, rootPathSplitted.Count - 1);
@@ -116,7 +115,7 @@ namespace JLChnToZ.UnityPackageUtil {
             else if (src is FileInfo file)
                 stream = file.OpenRead();
             else if (src is string str) {
-                var sr = new StreamWriter(new MemoryStream(), Utils.UTF8NoBOMEncoding, leaveOpen: true);
+                var sr = new StreamWriter(new MemoryStream(), Utils.utf8NoBOMEncoding, leaveOpen: true);
                 sr.Write(str);
                 sr.Flush();
                 stream = sr.BaseStream;
@@ -126,7 +125,7 @@ namespace JLChnToZ.UnityPackageUtil {
             using (stream) WriteFile(stream, destPath, destStream);
         }
 
-        static void WriteFile(Stream srcStream, string destPath, TarOutputStream? destStream) {
+        private static void WriteFile(Stream srcStream, string destPath, TarOutputStream? destStream) {
             if (destStream == null) throw new InvalidOperationException("Not initialized.");
             var entry = TarEntry.CreateTarEntry(destPath);
             entry.Size = srcStream.Length;
@@ -140,7 +139,7 @@ namespace JLChnToZ.UnityPackageUtil {
             this.replace = replace;
             srcDirectoryPath = FindUnityProjectRootPath(srcPaths);
             if (srcPaths != null && srcPaths.Length > 0)
-                foreach (var path in srcPaths) {
+                foreach (string path in srcPaths) {
                     if (File.Exists(path))
                         pendingStack.Push((new FileInfo(path), false));
                     else if (Directory.Exists(path))
@@ -174,7 +173,7 @@ namespace JLChnToZ.UnityPackageUtil {
             if (gzipStream != null || tarStream != null) Dispose();
             gzipStream = new GZipOutputStream(dest);
             gzipStream.SetLevel(compressionLevel);
-            tarStream = new TarOutputStream(gzipStream, Utils.UTF8NoBOMEncoding);
+            tarStream = new TarOutputStream(gzipStream, Utils.utf8NoBOMEncoding);
             foreach (var entry in assetEntries.Values) entry.WriteTo(tarStream);
             CheckAndWritePNGFile(iconPath, ".icon.png");
             tarStream.Flush();
@@ -182,11 +181,11 @@ namespace JLChnToZ.UnityPackageUtil {
             if (dest.Position < dest.Length) dest.SetLength(dest.Position); // Truncate
         }
 
-        void VaildateFileEntry(FileSystemInfo entry) {
-            var extension = entry.Extension;
+        private void VaildateFileEntry(FileSystemInfo entry) {
+            string extension = entry.Extension;
             if (string.Equals(extension, ".meta", StringComparison.OrdinalIgnoreCase) &&
                 entry.Attributes.HasFlag(FileAttributes.Normal)) {
-                var nonmeta = Path.GetFileNameWithoutExtension(entry.FullName);
+                string nonmeta = Path.GetFileNameWithoutExtension(entry.FullName);
                 if (processedFiles.Contains(nonmeta)) return;
                 if (Directory.Exists(nonmeta))
                     pendingStack.Push((new DirectoryInfo(nonmeta), false));
@@ -196,10 +195,10 @@ namespace JLChnToZ.UnityPackageUtil {
             }
             if (!processedFiles.Add(entry.FullName)) return;
             if (extension.Equals(".tmp", StringComparison.OrdinalIgnoreCase)) return;
-            var name = entry.Name;
+            string name = entry.Name;
             if (name.EndsWith('~')) return;
-            var fullPath = entry.FullName;
-            var relPath = Path.GetRelativePath(srcDirectoryPath, fullPath).Replace('\\', '/');
+            string fullPath = entry.FullName;
+            string relPath = Path.GetRelativePath(srcDirectoryPath, fullPath).Replace('\\', '/');
             if (name.StartsWith('.') && !relPath.StartsWith("Assets/StreamingAssets/", StringComparison.OrdinalIgnoreCase)) return;
             if (entry is DirectoryInfo) {
                 pendingStack.Push((entry, false));
@@ -217,7 +216,7 @@ namespace JLChnToZ.UnityPackageUtil {
             assetEntries[guid] = new(guid, relPath, entry, meta);
         }
 
-        bool ValidateEntry(string relPath, Guid guid) {
+        private bool ValidateEntry(string relPath, Guid guid) {
             if (Utils.IsFiltered(relPath, filters)) {
                 Console.WriteLine($"(Skipped) {relPath} (GUID: {guid})");
                 return false;
@@ -237,7 +236,7 @@ namespace JLChnToZ.UnityPackageUtil {
             return true;
         }
 
-        void CheckAndWritePNGFile(string? srcPath, string destPath) {
+        private void CheckAndWritePNGFile(string? srcPath, string destPath) {
             if (string.IsNullOrEmpty(srcPath)) return;
             if (!File.Exists(srcPath)) {
                 Console.WriteLine($"File not found: {srcPath}");

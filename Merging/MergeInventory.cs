@@ -3,23 +3,23 @@ using System.Collections.Generic;
 using System.IO;
 
 namespace JLChnToZ.UnityPackageUtil {
-    sealed class MergeAsset {
+    internal sealed class MergeAsset {
+        public readonly Guid guid;
+        public readonly string path;
+        public readonly string assetPath;
+        public readonly string metaPath;
+
         public MergeAsset(Guid guid, string path, string assetPath, string metaPath) {
             this.guid = guid;
             this.path = path;
             this.assetPath = assetPath;
             this.metaPath = metaPath;
         }
-
-        public Guid guid { get; }
-        public string path { get; }
-        public string assetPath { get; }
-        public string metaPath { get; }
     }
 
-    sealed class MergeInventory {
-        readonly Dictionary<Guid, MergeAsset> byGuid = new();
-        readonly Dictionary<string, Guid> byPath = new(StringComparer.OrdinalIgnoreCase);
+    internal sealed class MergeInventory {
+        private readonly Dictionary<Guid, MergeAsset> byGuid = new();
+        private readonly Dictionary<string, Guid> byPath = new(StringComparer.OrdinalIgnoreCase);
 
         public void Add(MergeAsset asset) {
             if (byGuid.ContainsKey(asset.guid))

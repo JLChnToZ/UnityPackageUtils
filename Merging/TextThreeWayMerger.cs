@@ -3,59 +3,59 @@ using System.Collections.Generic;
 using System.IO;
 
 namespace JLChnToZ.UnityPackageUtil {
-    sealed class TextMergeConflict {
+    internal sealed class TextMergeConflict {
         public TextMergeConflict(int baseLine, int baseCount, int localLine, string[] localLines,
             int upstreamLine, string[] upstreamLines) {
-            BaseLine = baseLine;
-            BaseCount = baseCount;
-            LocalLine = localLine;
-            LocalLines = localLines;
-            UpstreamLine = upstreamLine;
-            UpstreamLines = upstreamLines;
+            this.baseLine = baseLine;
+            this.baseCount = baseCount;
+            this.localLine = localLine;
+            this.localLines = localLines;
+            this.upstreamLine = upstreamLine;
+            this.upstreamLines = upstreamLines;
         }
 
-        public int BaseLine { get; }
-        public int BaseCount { get; }
-        public int LocalLine { get; }
-        public string[] LocalLines { get; }
-        public int UpstreamLine { get; }
-        public string[] UpstreamLines { get; }
+        public readonly int baseLine;
+        public readonly int baseCount;
+        public readonly int localLine;
+        public readonly string[] localLines;
+        public readonly int upstreamLine;
+        public readonly string[] upstreamLines;
     }
 
-    sealed class TextMergeResult {
+    internal sealed class TextMergeResult {
         public TextMergeResult(string outputPath, bool wasTooLarge, TextMergeConflict[] conflicts) {
-            OutputPath = outputPath;
-            WasTooLarge = wasTooLarge;
-            Conflicts = conflicts;
+            this.outputPath = outputPath;
+            this.wasTooLarge = wasTooLarge;
+            this.conflicts = conflicts;
         }
 
-        public string OutputPath { get; }
-        public bool WasTooLarge { get; }
-        public TextMergeConflict[] Conflicts { get; }
-        public bool IsClean => !WasTooLarge && Conflicts.Length == 0;
+        public readonly string outputPath;
+        public readonly bool wasTooLarge;
+        public readonly TextMergeConflict[] conflicts;
+        public bool IsClean => !wasTooLarge && conflicts.Length == 0;
     }
 
-    sealed class TextThreeWayMerger {
-        sealed record Change(int Start, int Count, string[] Lines, bool IsLocal);
-        sealed record ConflictRange(int Start, int End);
+    internal sealed class TextThreeWayMerger {
+        private sealed record Change(int Start, int Count, string[] Lines, bool IsLocal);
+        private sealed record ConflictRange(int Start, int End);
 
-        readonly List<Change> allChanges = new();
-        readonly List<Change> acceptedChanges = new();
-        readonly List<ConflictRange> conflictRanges = new();
-        readonly List<TextMergeConflict> conflicts = new();
-        readonly List<string> outputLines = new();
-        readonly List<string> sideLines = new();
-        readonly List<string> replacementLines = new();
-        bool[] conflictedChanges = Array.Empty<bool>();
-        bool[] suppressedChanges = Array.Empty<bool>();
+        private readonly List<Change> allChanges = new();
+        private readonly List<Change> acceptedChanges = new();
+        private readonly List<ConflictRange> conflictRanges = new();
+        private readonly List<TextMergeConflict> conflicts = new();
+        private readonly List<string> outputLines = new();
+        private readonly List<string> sideLines = new();
+        private readonly List<string> replacementLines = new();
+        private bool[] conflictedChanges = Array.Empty<bool>();
+        private bool[] suppressedChanges = Array.Empty<bool>();
 
         public TextMergeResult TryMerge(string basePath, string localPath, string upstreamPath, string outputPath) {
-            var baseline = File.ReadAllLines(basePath);
-            var localLines = File.ReadAllLines(localPath);
-            var upstreamLines = File.ReadAllLines(upstreamPath);
-            const int MaxMatrixCells = 4_000_000;
-            if ((long)(baseline.Length + 1) * (localLines.Length + 1) > MaxMatrixCells ||
-                (long)(baseline.Length + 1) * (upstreamLines.Length + 1) > MaxMatrixCells)
+            string[] baseline = File.ReadAllLines(basePath);
+            string[] localLines = File.ReadAllLines(localPath);
+            string[] upstreamLines = File.ReadAllLines(upstreamPath);
+            const int maxMatrixCells = 4_000_000;
+            if ((long)(baseline.Length + 1) * (localLines.Length + 1) > maxMatrixCells ||
+                (long)(baseline.Length + 1) * (upstreamLines.Length + 1) > maxMatrixCells)
                 return new TextMergeResult(outputPath, true, Array.Empty<TextMergeConflict>());
             allChanges.Clear();
             FindChanges(baseline, localLines, true, allChanges);
@@ -120,7 +120,7 @@ namespace JLChnToZ.UnityPackageUtil {
             return new TextMergeResult(outputPath, false, conflicts.ToArray());
         }
 
-        void BuildConflictRanges() {
+        private void BuildConflictRanges() {
             conflictRanges.Clear();
             for (int i = 0; i < allChanges.Count; i++) {
                 if (!conflictedChanges[i]) continue;
@@ -153,7 +153,7 @@ namespace JLChnToZ.UnityPackageUtil {
             }
         }
 
-        void BuildConflict(string[] baseline, ConflictRange range) {
+        private void BuildConflict(string[] baseline, ConflictRange range) {
             int localLine = GetLineAtBaseRange(range.Start, true);
             int upstreamLine = GetLineAtBaseRange(range.Start, false);
             string[] localBlock = BuildSideLines(baseline, range, true);
@@ -172,7 +172,7 @@ namespace JLChnToZ.UnityPackageUtil {
             outputLines.Add($">>>>>>> UPSTREAM (line {upstreamLine})");
         }
 
-        string[] BuildSideLines(string[] baseline, ConflictRange range, bool isLocal) {
+        private string[] BuildSideLines(string[] baseline, ConflictRange range, bool isLocal) {
             sideLines.Clear();
             int baseIndex = range.Start;
             foreach (var change in allChanges) {
@@ -189,7 +189,7 @@ namespace JLChnToZ.UnityPackageUtil {
             return sideLines.ToArray();
         }
 
-        int GetLineAtBaseRange(int baseLine, bool isLocal) {
+        private int GetLineAtBaseRange(int baseLine, bool isLocal) {
             int delta = 0;
             foreach (var change in allChanges) {
                 if (change.IsLocal != isLocal || change.Start >= baseLine) continue;
@@ -199,18 +199,18 @@ namespace JLChnToZ.UnityPackageUtil {
             return baseLine + delta + 1;
         }
 
-        static int CompareChanges(Change left, Change right) {
+        private static int CompareChanges(Change left, Change right) {
             int start = left.Start.CompareTo(right.Start);
             return start != 0 ? start : (left.Start + left.Count).CompareTo(right.Start + right.Count);
         }
 
-        static bool ContainsEquivalent(List<Change> changes, Change candidate) {
+        private static bool ContainsEquivalent(List<Change> changes, Change candidate) {
             foreach (var change in changes)
                 if (ChangesEquivalent(change, candidate)) return true;
             return false;
         }
 
-        static bool ChangesEquivalent(Change left, Change right) {
+        private static bool ChangesEquivalent(Change left, Change right) {
             if (left.Start != right.Start || left.Count != right.Count ||
                 left.Lines.Length != right.Lines.Length)
                 return false;
@@ -220,25 +220,25 @@ namespace JLChnToZ.UnityPackageUtil {
             return true;
         }
 
-        static string ReadNewline(string contents) {
+        private static string ReadNewline(string contents) {
             int newline = contents.IndexOf('\n');
             return newline > 0 && contents[newline - 1] == '\r' ? "\r\n" : "\n";
         }
 
-        static void WriteLines(string path, IReadOnlyList<string> lines, string newline, bool finalNewline) {
+        private static void WriteLines(string path, IReadOnlyList<string> lines, string newline, bool finalNewline) {
             string contents = string.Join(newline, lines);
             if (finalNewline && lines.Count > 0) contents += newline;
-            File.WriteAllText(path, contents, Utils.UTF8NoBOMEncoding);
+            File.WriteAllText(path, contents, Utils.utf8NoBOMEncoding);
         }
 
-        static bool Overlaps(Change left, Change right) {
+        private static bool Overlaps(Change left, Change right) {
             if (left.Count == 0 && right.Count == 0) return left.Start == right.Start;
             if (left.Count == 0) return left.Start > right.Start && left.Start < right.Start + right.Count;
             if (right.Count == 0) return right.Start > left.Start && right.Start < left.Start + left.Count;
             return left.Start < right.Start + right.Count && right.Start < left.Start + left.Count;
         }
 
-        static bool RangesTouch(int leftStart, int leftEnd, int rightStart, int rightEnd) {
+        private static bool RangesTouch(int leftStart, int leftEnd, int rightStart, int rightEnd) {
             if (leftStart == leftEnd && rightStart == rightEnd)
                 return leftStart == rightStart;
             if (leftStart == leftEnd)
@@ -248,7 +248,7 @@ namespace JLChnToZ.UnityPackageUtil {
             return leftStart <= rightEnd && rightStart <= leftEnd;
         }
 
-        void FindChanges(string[] baseline, string[] changed, bool isLocal, List<Change> result) {
+        private void FindChanges(string[] baseline, string[] changed, bool isLocal, List<Change> result) {
             int[,] lcs = new int[baseline.Length + 1, changed.Length + 1];
             for (int i = baseline.Length - 1; i >= 0; i--)
                 for (int j = changed.Length - 1; j >= 0; j--)

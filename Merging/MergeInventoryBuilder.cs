@@ -4,7 +4,7 @@ using System.IO;
 using System.Text;
 
 namespace JLChnToZ.UnityPackageUtil {
-    static class MergeInventoryBuilder {
+    internal static class MergeInventoryBuilder {
         public static MergeInventory FromPackage(string packagePath, string stagingRoot) {
             if (!File.Exists(packagePath))
                 throw new FileNotFoundException("Unity package was not found.", packagePath);
@@ -26,7 +26,7 @@ namespace JLChnToZ.UnityPackageUtil {
                         source.CopyTo(destination);
                     }
                 }
-                File.WriteAllText(metaPath, entry.meta as string ?? string.Empty, Utils.UTF8NoBOMEncoding);
+                File.WriteAllText(metaPath, entry.meta as string ?? string.Empty, Utils.utf8NoBOMEncoding);
                 inventory.Add(new(entry.guid, path, assetPath, metaPath));
             }
             if (inventory.Count == 0)
@@ -49,16 +49,16 @@ namespace JLChnToZ.UnityPackageUtil {
             return inventory;
         }
 
-        static void ScanDirectory(string projectRoot, string root, MergeInventory inventory) {
+        private static void ScanDirectory(string projectRoot, string root, MergeInventory inventory) {
             if (!Directory.Exists(root)) return;
             var queue = new Queue<string>();
             queue.Enqueue(root);
-            while (queue.TryDequeue(out var directory)) {
+            while (queue.TryDequeue(out string? directory)) {
                 string relativeDirectory = Path.GetRelativePath(projectRoot, directory);
                 if (ShouldSkip(directory, relativeDirectory)) continue;
-                foreach (var child in Directory.EnumerateDirectories(directory))
+                foreach (string child in Directory.EnumerateDirectories(directory))
                     queue.Enqueue(child);
-                foreach (var metaPath in Directory.EnumerateFiles(directory, "*.meta")) {
+                foreach (string metaPath in Directory.EnumerateFiles(directory, "*.meta")) {
                     string assetPath = metaPath[..^5];
                     if (!Utils.TryFindGuidFromFile(assetPath, out _, out var guid)) continue;
                     if (!File.Exists(assetPath) && !Directory.Exists(assetPath)) continue;
@@ -68,8 +68,8 @@ namespace JLChnToZ.UnityPackageUtil {
             }
         }
 
-        static bool ShouldSkip(string fullPath, string relativePath) {
-            var name = Path.GetFileName(fullPath);
+        private static bool ShouldSkip(string fullPath, string relativePath) {
+            string name = Path.GetFileName(fullPath);
             if (name.EndsWith('~') || name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) ||
                 name.Equals("cvs", StringComparison.OrdinalIgnoreCase))
                 return true;
@@ -83,7 +83,7 @@ namespace JLChnToZ.UnityPackageUtil {
                 Path.IsPathRooted(path))
                 throw new InvalidDataException($"Package path escapes the destination: {path}");
             var normalized = new StringBuilder(path.Length);
-            foreach (var part in path.Split('/')) {
+            foreach (string part in path.Split('/')) {
                 if (part.Length == 0 || part == ".") continue;
                 if (part == "..") throw new InvalidDataException($"Package path escapes the destination: {path}");
                 if (part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)

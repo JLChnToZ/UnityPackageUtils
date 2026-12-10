@@ -1,5 +1,5 @@
 namespace JLChnToZ.UnityPackageUtil {
-    enum MergeAction {
+    internal enum MergeAction {
         Added,
         Modified,
         Deleted,

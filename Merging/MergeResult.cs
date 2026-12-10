@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 
 namespace JLChnToZ.UnityPackageUtil {
-    sealed class MergeResult {
-        readonly List<string> issues = new();
-        readonly List<string> messages = new();
+    internal sealed class MergeResult {
+        private readonly List<string> issues = new();
+        private readonly List<string> messages = new();
 
         public MergeExitCode ExitCode { get; private set; }
         public bool HasConflicts => ExitCode == MergeExitCode.Conflict;
