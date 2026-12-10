@@ -1,16 +1,8 @@
 using System;
-using System.Linq;
-using System.Reflection;
+using System.Diagnostics.CodeAnalysis;
 using System.Collections.Generic;
 using CommandLine;
 using DotNet.Globbing;
-
-[assembly: AssemblyProduct("UnityPackageUtil")]
-[assembly: AssemblyTitle("UnityPackageUtil")]
-[assembly: AssemblyDescription("A command line tool to pack and extract Unity packages")]
-[assembly: AssemblyCompany("Explosive Theorem Lab")]
-[assembly: AssemblyFileVersion("1.0.2.0")]
-[assembly: AssemblyInformationalVersion("1.0.2")]
 
 namespace JLChnToZ.UnityPackageUtil {
     class Options {
@@ -21,7 +13,7 @@ namespace JLChnToZ.UnityPackageUtil {
         [Value(0, MetaName = "source", Required = false, HelpText = "Source directory or Unity package")]
         public IEnumerable<string> Sources {
             get => sources;
-            set => sources = value?.ToArray() ?? Array.Empty<string>();
+            set => sources = CopyValues(value);
         }
 
         [Option('o', "output", Required = false, HelpText = "Destination directory or Unity package")]
@@ -34,7 +26,7 @@ namespace JLChnToZ.UnityPackageUtil {
         public IEnumerable<string> Filters {
             get => filters;
             set {
-                filters = value?.ToArray() ?? Array.Empty<string>();
+                filters = CopyValues(value);
                 globs = null;
             }
         }
@@ -57,9 +49,21 @@ namespace JLChnToZ.UnityPackageUtil {
         }
 
         public bool? CanReplace => DryRun ? false : ReplaceAll ? true : KeepAll ? false : null;
+
+        static string[] CopyValues(IEnumerable<string>? values) {
+            if (values == null) return Array.Empty<string>();
+            if (values is ICollection<string> collection) {
+                var result = new string[collection.Count];
+                collection.CopyTo(result, 0);
+                return result;
+            }
+            var list = new List<string>();
+            foreach (string value in values) list.Add(value);
+            return list.ToArray();
+        }
     }
 
-    [Verb("pack", aliases: new[] { "p", "merge" }, HelpText = "Pack or merge Unity package")]
+    [Verb("pack", aliases: new[] { "p" }, HelpText = "Pack or merge Unity packages")]
     class PackOptions : Options {
         [Option("icon", Required = false, HelpText = "Icon file, must be a PNG file")]
         public string? Icon { get; set; }
@@ -71,15 +75,50 @@ namespace JLChnToZ.UnityPackageUtil {
     [Verb("extract", aliases: new[] { "e", "unpack" }, HelpText = "Extract Unity package")]
     class ExtractOptions : Options { }
 
+    [Verb("merge", HelpText = "Three-way merge Unity package versions into a destination project")]
+    sealed class MergeOptions {
+        [Value(0, MetaName = "old-package", Required = true, HelpText = "Old upstream Unity package")]
+        public string OldPackage { get; set; } = string.Empty;
+
+        [Value(1, MetaName = "new-package", Required = true, HelpText = "New upstream Unity package")]
+        public string NewPackage { get; set; } = string.Empty;
+
+        [Value(2, MetaName = "destination", Required = true, HelpText = "Destination Unity project")]
+        public string Destination { get; set; } = string.Empty;
+
+        [Option("unity-yaml-merge", Required = false, HelpText = "Path to UnityYAMLMerge executable")]
+        public string? UnityYamlMerge { get; set; }
+
+        [Option('n', "dryrun", Required = false, HelpText = "Analyze and stage the merge without changing the destination")]
+        public bool DryRun { get; set; }
+
+        [Option("keep-local", Required = false, HelpText = "Resolve ambiguous conflicts in favor of destination files")]
+        public bool KeepLocal { get; set; }
+
+        [Option("keep-upstream", Required = false, HelpText = "Resolve ambiguous conflicts in favor of the new upstream package")]
+        public bool KeepUpstream { get; set; }
+    }
+
     public static class Program {
-        public static void Main(string[] args) => Parser.Default
-            .ParseArguments<PackOptions, ExtractOptions>(args)
+        [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(Options))]
+        [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(PackOptions))]
+        [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(ExtractOptions))]
+        [DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(MergeOptions))]
+        public static int Main(string[] args) => Parser.Default
+            .ParseArguments<PackOptions, ExtractOptions, MergeOptions>(args)
             .MapResult(
                 (Func<PackOptions, int>)UnityPackagePacker.Pack,
                 (Func<ExtractOptions, int>)UnityPackageUnpacker.Extract,
+                (Func<MergeOptions, int>)UnityPackageMerger.Merge,
                 NotParsed
             );
 
-        private static int NotParsed(IEnumerable<Error> _) => -1;
+        private static int NotParsed(IEnumerable<Error> errors) {
+            foreach (var error in errors)
+                if (error.Tag == ErrorType.HelpRequestedError ||
+                    error.Tag == ErrorType.VersionRequestedError)
+                    return 0;
+            return -1;
+        }
     }
 }

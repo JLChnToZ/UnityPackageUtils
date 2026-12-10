@@ -1,5 +1,4 @@
 using System;
-using System.Text;
 using System.IO;
 using System.Collections.Generic;
 using ICSharpCode.SharpZipLib.GZip;
@@ -26,7 +25,7 @@ namespace JLChnToZ.UnityPackageUtil {
             return 0;
         }
 
-        public static IEnumerable<AssetEntry> EnumerateUnityPackage(Stream stream) {
+        public static IEnumerable<AssetEntry> EnumerateUnityPackage(Stream stream, bool rejectIncomplete = false) {
             using var gzStream = new GZipInputStream(stream);
             using var tarStream = new TarInputStream(gzStream, Utils.UTF8NoBOMEncoding);
             var fileMap = new Dictionary<Guid, (Stream? assetStream, string? meta, string? pathName)>();
@@ -39,13 +38,14 @@ namespace JLChnToZ.UnityPackageUtil {
                     else break;
                 }
                 if (pathSplitted.Length - offset != 2 ||
-                    !Guid.TryParseExact(pathSplitted[pathSplitted.Length - 2], "N", out var guid)) {
+                    !Guid.TryParseExact(pathSplitted[^2], "N", out var guid)) {
                     Console.WriteLine($"(Ignored) {entry.Name}");
                     continue;
                 }
                 fileMap.TryGetValue(guid, out var data);
-                switch (pathSplitted[pathSplitted.Length - 1]) {
+                switch (pathSplitted[^1]) {
                     case "asset": {
+                            if (entry.IsDirectory) break;
                             var ms = new MemoryStream();
                             tarStream.CopyEntryContents(ms);
                             ms.Seek(0, SeekOrigin.Begin);
@@ -72,10 +72,36 @@ namespace JLChnToZ.UnityPackageUtil {
                 }
                 if (data.assetStream != null && data.pathName != null && data.meta != null) {
                     fileMap.Remove(guid);
-                    yield return new(guid, data.pathName, data.assetStream, data.meta);
+                    bool isDirectory = IsFolderMetadata(data.meta);
+                    if (isDirectory) data.assetStream.Dispose();
+                    yield return new(guid, data.pathName, isDirectory ? Stream.Null : data.assetStream, data.meta, isDirectory);
                 } else
                     fileMap[guid] = data;
             }
+            foreach (var (guid, data) in fileMap) {
+                if (data.pathName != null && data.meta != null && IsFolderMetadata(data.meta)) {
+                    data.assetStream?.Dispose();
+                    yield return new(guid, data.pathName, Stream.Null, data.meta, true);
+                } else {
+                    data.assetStream?.Dispose();
+                    if (rejectIncomplete)
+                        throw new InvalidDataException($"Unity package contains an incomplete asset entry: {guid:N}.");
+                    Console.Error.WriteLine($"(Ignored) Incomplete Unity package entry: {guid:N}.");
+                }
+            }
+        }
+
+        static bool IsFolderMetadata(string metadata) {
+            using var reader = new StringReader(metadata);
+            for (string? line; (line = reader.ReadLine()) != null;) {
+                int colon = line.IndexOf(':');
+                if (colon < 0 || !line.AsSpan(0, colon).Trim().Equals("folderAsset", StringComparison.Ordinal))
+                    continue;
+                var value = line.AsSpan(colon + 1).Trim();
+                return value.Equals("yes", StringComparison.OrdinalIgnoreCase) ||
+                    value.Equals("true", StringComparison.OrdinalIgnoreCase) || value.SequenceEqual("1");
+            }
+            return false;
         }
 
         public UnityPackageUnpacker(string? destFolder, Glob[]? filters, bool? replace) {
@@ -107,12 +133,26 @@ namespace JLChnToZ.UnityPackageUtil {
 
         void GatherDuplicateGuids() {
             if (!string.IsNullOrEmpty(destFolder) && Directory.Exists(destFolder)) {
-                foreach (var assetPath in Directory.EnumerateFiles(destFolder, "*.meta", SearchOption.AllDirectories)) {
-                    if (!Utils.TryFindGuidFromFile(assetPath[..^5], out _, out var guid)) continue;
-                    if (existingGuids.TryGetValue(guid, out var path))
-                        Console.WriteLine($"(Warning) Duplicate GUID found on destination: {guid}\nExisting: {path}\nNew: {Path.GetRelativePath(destFolder, assetPath)}");
-                    else
-                        existingGuids.Add(guid, Path.GetRelativePath(destFolder, assetPath));
+                var directoryQueue = new Queue<string>();
+                directoryQueue.Enqueue(Path.Combine(destFolder, "Assets"));
+                directoryQueue.Enqueue(Path.Combine(destFolder, "Packages"));
+                directoryQueue.Enqueue(Path.Combine(destFolder, "Library/PackageCache"));
+                while (directoryQueue.TryDequeue(out var directory)) {
+                    if (!Directory.Exists(directory)) continue;
+                    var dirName = Path.GetFileName(directory);
+                    if (dirName.EndsWith('~')) continue;
+                    if (dirName.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (string.Equals(dirName, "cvs", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (dirName.StartsWith('.') && !Path.GetRelativePath(destFolder, directory).Replace('\\', '/').StartsWith("Assets/StreamingAssets")) continue;
+                    foreach (var subDir in Directory.EnumerateDirectories(directory))
+                        directoryQueue.Enqueue(subDir);
+                    foreach (var assetPath in Directory.EnumerateFiles(directory, "*.meta")) {
+                        if (!Utils.TryFindGuidFromFile(assetPath[..^5], out _, out var guid)) continue;
+                        if (existingGuids.TryGetValue(guid, out var path))
+                            Console.WriteLine($"(Warning) Duplicate GUID found on destination: {guid}\nExisting: {path}\nNew: {Path.GetRelativePath(destFolder, assetPath)}");
+                        else
+                            existingGuids.Add(guid, Path.GetRelativePath(destFolder, assetPath));
+                    }
                 }
             }
         }

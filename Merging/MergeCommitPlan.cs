@@ -1,0 +1,28 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+
+namespace JLChnToZ.UnityPackageUtil {
+    sealed record MergeCommitOperation(string RelativePath, string? StagedPath, MergeAction Action, string? ExistingHash);
+
+    sealed class MergeCommitPlan {
+        public List<MergeCommitOperation> Operations { get; } = new();
+
+        public void Add(string relativePath, string? stagedPath, MergeAction action, string? existingHash) {
+            if (Path.IsPathRooted(relativePath) || relativePath.Length == 0 ||
+                relativePath.StartsWith("/", StringComparison.Ordinal) ||
+                relativePath.StartsWith("\\", StringComparison.Ordinal))
+                throw new InvalidDataException($"Unsafe merge path: {relativePath}");
+            int start = 0;
+            for (int i = 0; i <= relativePath.Length; i++) {
+                if (i < relativePath.Length && relativePath[i] != '/' && relativePath[i] != '\\') continue;
+                int length = i - start;
+                if (length == 0 || length == 2 &&
+                    relativePath[start] == '.' && relativePath[start + 1] == '.')
+                    throw new InvalidDataException($"Unsafe merge path: {relativePath}");
+                start = i + 1;
+            }
+            Operations.Add(new(relativePath, stagedPath, action, existingHash));
+        }
+    }
+}

@@ -1,5 +1,4 @@
 using System;
-using System.Text;
 using System.IO;
 using System.Collections.Generic;
 using ICSharpCode.SharpZipLib.GZip;
@@ -27,7 +26,7 @@ namespace JLChnToZ.UnityPackageUtil {
             set {
                 if (value < 0 || value > 9) throw new ArgumentOutOfRangeException(nameof(value));
                 compressionLevel = value;
-                if (gzipStream != null) gzipStream.SetLevel(value);
+                gzipStream?.SetLevel(value);
             }
         }
 
@@ -184,7 +183,8 @@ namespace JLChnToZ.UnityPackageUtil {
         }
 
         void VaildateFileEntry(FileSystemInfo entry) {
-            if (string.Equals(entry.Extension, ".meta", StringComparison.OrdinalIgnoreCase) &&
+            var extension = entry.Extension;
+            if (string.Equals(extension, ".meta", StringComparison.OrdinalIgnoreCase) &&
                 entry.Attributes.HasFlag(FileAttributes.Normal)) {
                 var nonmeta = Path.GetFileNameWithoutExtension(entry.FullName);
                 if (processedFiles.Contains(nonmeta)) return;
@@ -195,16 +195,21 @@ namespace JLChnToZ.UnityPackageUtil {
                 return;
             }
             if (!processedFiles.Add(entry.FullName)) return;
+            if (extension.Equals(".tmp", StringComparison.OrdinalIgnoreCase)) return;
+            var name = entry.Name;
+            if (name.EndsWith('~')) return;
+            var fullPath = entry.FullName;
+            var relPath = Path.GetRelativePath(srcDirectoryPath, fullPath).Replace('\\', '/');
+            if (name.StartsWith('.') && !relPath.StartsWith("Assets/StreamingAssets/", StringComparison.OrdinalIgnoreCase)) return;
             if (entry is DirectoryInfo) {
                 pendingStack.Push((entry, false));
                 return;
             }
-            var relPath = Path.GetRelativePath(srcDirectoryPath, entry.FullName).Replace('\\', '/');
-            if (!Utils.TryFindGuidFromFile(entry.FullName, out var meta, out var guid)) {
-                if (string.Equals(entry.Extension, ".unitypackage", StringComparison.OrdinalIgnoreCase)) {
-                    pendingStack.Push((entry, true));
-                    return;
-                }
+            if (string.Equals(extension, ".unitypackage", StringComparison.OrdinalIgnoreCase)) {
+                pendingStack.Push((entry, true));
+                return;
+            }
+            if (!Utils.TryFindGuidFromFile(fullPath, out var meta, out var guid)) {
                 Console.WriteLine($"(Ignored) {relPath} (GUID not found or invalid)");
                 return;
             }
@@ -252,14 +257,10 @@ namespace JLChnToZ.UnityPackageUtil {
         }
 
         public void Dispose() {
-            if (tarStream != null) {
-                tarStream.Dispose();
-                tarStream = null;
-            }
-            if (gzipStream != null) {
-                gzipStream.Dispose();
-                gzipStream = null;
-            }
+            tarStream?.Dispose();
+            tarStream = null;
+            gzipStream?.Dispose();
+            gzipStream = null;
             processedFiles.Clear();
             pathGuidMap.Clear();
         }

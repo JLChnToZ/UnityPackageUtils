@@ -1,0 +1,150 @@
+name: Build and release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Semantic version without the leading v (for example, 1.2.3)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  PROJECT: UnityPackageUtil.csproj
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.validate.outputs.version }}
+      assembly_version: ${{ steps.validate.outputs.assembly_version }}
+      tag: ${{ steps.validate.outputs.tag }}
+      prerelease: ${{ steps.validate.outputs.prerelease }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate version and tag
+        id: validate
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-([0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*))?(\+([0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*))?$ ]]; then
+            echo "::error::Version must be valid SemVer without a leading v."
+            exit 1
+          fi
+
+          assembly_version="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}.0"
+          tag="v$VERSION"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "::error::Tag $tag already exists."
+            exit 1
+          fi
+
+          prerelease=false
+          version_without_build="${VERSION%%+*}"
+          if [[ "$version_without_build" == *-* ]]; then
+            prerelease=true
+          fi
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "assembly_version=$assembly_version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore UnityPackageUtil.sln
+
+      - name: Test
+        run: dotnet test UnityPackageUtil.sln --configuration Release --no-restore
+
+  publish:
+    needs: [prepare, test]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [win-x64, linux-x64, osx-x64, osx-arm64]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish
+        run: >-
+          dotnet publish "$PROJECT"
+          --configuration Release
+          --runtime "${{ matrix.rid }}"
+          --self-contained true
+          --output "publish/${{ matrix.rid }}"
+          -p:Version="${{ needs.prepare.outputs.version }}"
+          -p:AssemblyVersion="${{ needs.prepare.outputs.assembly_version }}"
+          -p:FileVersion="${{ needs.prepare.outputs.assembly_version }}"
+          -p:InformationalVersion="${{ needs.prepare.outputs.version }}"
+          -p:IncludeSourceRevisionInInformationalVersion=false
+
+      - name: Add release documentation
+        run: cp README.md LICENSE "publish/${{ matrix.rid }}/"
+
+      - name: Create archive
+        run: |
+          archive="UnityPackageUtil-${{ needs.prepare.outputs.tag }}-${{ matrix.rid }}.zip"
+          (cd "publish/${{ matrix.rid }}" && zip -r "../../$archive" .)
+          sha256sum "$archive" > "$archive.sha256"
+
+      - name: Upload release archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: UnityPackageUtil-${{ needs.prepare.outputs.version }}-${{ matrix.rid }}
+          path: UnityPackageUtil-${{ needs.prepare.outputs.tag }}-${{ matrix.rid }}.zip*
+          if-no-files-found: error
+
+  release:
+    needs: [prepare, publish]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download archives
+        uses: actions/download-artifact@v4
+        with:
+          path: release
+          pattern: UnityPackageUtil-${{ needs.prepare.outputs.version }}-*
+          merge-multiple: true
+
+      - name: Create tag and GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          TARGET: ${{ github.sha }}
+        run: |
+          args=(release create "$TAG" release/* --repo "$GH_REPO" --target "$TARGET" --title "UnityPackageUtil $VERSION" --generate-notes)
+          if [[ "$PRERELEASE" == "true" ]]; then
+            args+=(--prerelease)
+          fi
+          gh "${args[@]}"
