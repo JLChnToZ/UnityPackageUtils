@@ -69,7 +69,6 @@ namespace JLChnToZ.UnityPackageUtil {
         private static bool IsUnityProject(string path) =>
             Directory.Exists(Path.Join(path, "Assets")) &&
             Directory.Exists(Path.Join(path, "Packages")) &&
-            Directory.Exists(Path.Join(path, "ProjectSettings")) &&
             File.Exists(Path.Join(path, "ProjectSettings", "ProjectVersion.txt"));
 
         private static string FindUnityProjectRootPath(string[]? filePaths) {

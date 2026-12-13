@@ -15,7 +15,7 @@ namespace JLChnToZ.UnityPackageUtil {
             try {
                 options.OldPackage = Path.GetFullPath(options.OldPackage);
                 options.NewPackage = Path.GetFullPath(options.NewPackage);
-                options.Destination = Path.GetFullPath(options.Destination);
+                options.Destination = string.IsNullOrEmpty(options.Destination) ? Environment.CurrentDirectory : Path.GetFullPath(options.Destination);
                 using var session = new MergeSession();
                 var oldInventory = MergeInventoryBuilder.FromPackage(options.OldPackage, session.oldRoot);
                 var newInventory = MergeInventoryBuilder.FromPackage(options.NewPackage, session.newRoot);
@@ -229,11 +229,10 @@ namespace JLChnToZ.UnityPackageUtil {
                     MergeFileComparer.IsLikelyText(upstream)) {
                     var textResult = textMerger.TryMerge(baseline, local, upstream, output);
                     if (textResult.IsClean) return output;
-                    if (!textResult.wasTooLarge) ReportTextConflicts(description, textResult);
-                    string? resolved = ResolveTextConflict(local, upstream, output, textResult, description,
+                    ReportTextConflicts(description, textResult);
+                    string? resolved = ResolveTextConflict(local, upstream, output, description,
                         resolver, result, out aborted);
-                    if (resolved != null || aborted) return resolved;
-                    return null;
+                    return resolved != null || aborted ? resolved : null;
                 }
             }
 
@@ -251,16 +250,13 @@ namespace JLChnToZ.UnityPackageUtil {
             return null;
         }
 
-        private static string? ResolveTextConflict(string local, string upstream, string output,
-            TextMergeResult textResult, string description, IConflictResolver resolver,
+        private static string? ResolveTextConflict(string local, string upstream, string output, string description, IConflictResolver resolver,
             MergeResult result, out bool aborted) {
             aborted = false;
-            if (textResult.wasTooLarge)
-                result.AddMessage($"{description}: text is too large for the bounded automatic merge; manual choice required.");
             while (true) {
                 var choice = resolver.Resolve(
                     $"{description}: both destination and upstream changed the same text",
-                    textResult.wasTooLarge ? null : output);
+                    output);
                 if (choice == MergeChoice.Edit) {
                     if (!ReportRemainingConflictMarkers(output)) {
                         Console.Error.WriteLine($"Resolved {description}; continuing with the edited file.");

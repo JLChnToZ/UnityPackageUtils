@@ -75,7 +75,7 @@ namespace JLChnToZ.UnityPackageUtil {
     [Verb("extract", aliases: new[] { "e", "unpack" }, HelpText = "Extract Unity package")]
     internal class ExtractOptions : Options { }
 
-    [Verb("merge", HelpText = "Three-way merge Unity package versions into a destination project")]
+    [Verb("merge", aliases: new[] { "m" }, HelpText = "Three-way merge Unity package versions into a destination project")]
     internal sealed class MergeOptions {
         [Value(0, MetaName = "old-package", Required = true, HelpText = "Old upstream Unity package")]
         public string OldPackage { get; set; } = string.Empty;
@@ -83,7 +83,7 @@ namespace JLChnToZ.UnityPackageUtil {
         [Value(1, MetaName = "new-package", Required = true, HelpText = "New upstream Unity package")]
         public string NewPackage { get; set; } = string.Empty;
 
-        [Value(2, MetaName = "destination", Required = true, HelpText = "Destination Unity project")]
+        [Value(2, MetaName = "destination", Required = false, HelpText = "Destination Unity project")]
         public string Destination { get; set; } = string.Empty;
 
         [Option("unity-yaml-merge", Required = false, HelpText = "Path to UnityYAMLMerge executable")]

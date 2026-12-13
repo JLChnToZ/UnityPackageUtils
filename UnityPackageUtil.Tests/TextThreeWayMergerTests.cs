@@ -108,6 +108,75 @@ namespace UnityPackageUtil.Tests {
         }
 
         [Fact]
+        public void MergesEquivalentChangesOnce() {
+            using var fixture = new PackageFixture();
+            string baseline = Write(fixture, "base.txt", "A\nold\nB\n");
+            string local = Write(fixture, "local.txt", "A\nshared\nB\n");
+            string upstream = Write(fixture, "upstream.txt", "A\nshared\nB\n");
+            string output = Path.Combine(fixture.Root, "merged.txt");
+
+            var result = new TextThreeWayMerger().TryMerge(baseline, local, upstream, output);
+
+            Assert.True(result.IsClean);
+            Assert.Equal("A\nshared\nB\n", File.ReadAllText(output));
+        }
+
+        [Fact]
+        public void ProducesConflictForDeletionVersusModification() {
+            using var fixture = new PackageFixture();
+            string baseline = Write(fixture, "base.txt", "A\nold\nB\n");
+            string local = Write(fixture, "local.txt", "A\nB\n");
+            string upstream = Write(fixture, "upstream.txt", "A\nnew\nB\n");
+            string output = Path.Combine(fixture.Root, "conflicted.txt");
+
+            var result = new TextThreeWayMerger().TryMerge(baseline, local, upstream, output);
+
+            var conflict = Assert.Single(result.conflicts);
+            Assert.Equal(2, conflict.baseLine);
+            Assert.Empty(conflict.localLines);
+            Assert.Equal(new[] { "new" }, conflict.upstreamLines);
+            Assert.Equal("A\n<<<<<<< LOCAL (line 2)\n=======\nnew\n>>>>>>> UPSTREAM (line 2)\nB\n",
+                File.ReadAllText(output));
+        }
+
+        [Fact]
+        public void PreservesConflictAtEofAndFinalNewline() {
+            using var fixture = new PackageFixture();
+            string baseline = Write(fixture, "base.txt", "A\nold\n");
+            string local = Write(fixture, "local.txt", "A\nlocal\n");
+            string upstream = Write(fixture, "upstream.txt", "A\nupstream\n");
+            string output = Path.Combine(fixture.Root, "conflicted.txt");
+
+            var result = new TextThreeWayMerger().TryMerge(baseline, local, upstream, output);
+
+            Assert.False(result.IsClean);
+            Assert.Equal("A\n<<<<<<< LOCAL (line 2)\nlocal\n=======\nupstream\n" +
+                ">>>>>>> UPSTREAM (line 2)\n", File.ReadAllText(output));
+        }
+
+        [Fact]
+        public void HandlesFilesBeyondOldMatrixLimit() {
+            using var fixture = new PackageFixture();
+            string[] lines = new string[2100];
+            for (int i = 0; i < lines.Length; i++) lines[i] = $"line {i}";
+            string baseline = Write(fixture, "base.txt", string.Join("\n", lines));
+            string[] localLines = (string[])lines.Clone();
+            localLines[0] = "local first";
+            string local = Write(fixture, "local.txt", string.Join("\n", localLines));
+            string[] upstreamLines = (string[])lines.Clone();
+            upstreamLines[^1] = "upstream last";
+            string upstream = Write(fixture, "upstream.txt", string.Join("\n", upstreamLines));
+            string output = Path.Combine(fixture.Root, "merged.txt");
+
+            var result = new TextThreeWayMerger().TryMerge(baseline, local, upstream, output);
+
+            Assert.True(result.IsClean);
+            string[] merged = File.ReadAllLines(output);
+            Assert.Equal("local first", merged[0]);
+            Assert.Equal("upstream last", merged[^1]);
+        }
+
+        [Fact]
         public void PreservesCrlfWithoutChangingFinalNewline() {
             using var fixture = new PackageFixture();
             string baseline = Write(fixture, "base.txt", "one\r\ntwo\r\nthree");
