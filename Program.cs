@@ -73,7 +73,10 @@ namespace JLChnToZ.UnityPackageUtil {
     }
 
     [Verb("extract", aliases: new[] { "e", "unpack" }, HelpText = "Extract Unity package")]
-    internal class ExtractOptions : Options { }
+    internal class ExtractOptions : Options {
+        [Option("skip-guid-probing", Required = false, HelpText = "Skip probing GUIDs in the project")]
+        public bool SkipProbing { get; set; }
+    }
 
     [Verb("merge", aliases: new[] { "m" }, HelpText = "Three-way merge Unity package versions into a destination project")]
     internal sealed class MergeOptions {

@@ -9,7 +9,7 @@ UnityPackageUtil verb [args...] [sources]
 ```
 
 Where supported verbs (sub commands) and arguments are:
-- `pack`, `p`, `merge`: Pack/Merge Unity package
+- `pack`, `p`: Pack/Merge Unity package
   - `--icon`: Icon file, must be a PNG file
   - `-l`, `--level`: Compression level 0-9
   - `-r`, `--replace`: Replace existing files if conflict
@@ -23,7 +23,8 @@ Where supported verbs (sub commands) and arguments are:
   - `-o`, `--output`: Destination directory or Unity package
   - `-n`, `--dryrun`: Do not write to disk
   - `-f`, `--filter`: Glob pattern to filter files
-- `merge`: Three-way merge an upstream update into a Unity project
+  - `--skip-guid-probing`: Skip probing GUIDs in the project
+- `merge`, `m`: Three-way merge an upstream update into a Unity project
   - Syntax: `merge <old.unitypackage> <new.unitypackage> <destination-project>`
   - `--unity-yaml-merge`: Path to UnityYAMLMerge for Unity YAML assets
   - `--keep-local`: Resolve conflicts and locally modified upstream deletions in favor of the destination

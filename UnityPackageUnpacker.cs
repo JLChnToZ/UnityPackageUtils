@@ -18,7 +18,7 @@ namespace JLChnToZ.UnityPackageUtil {
             foreach (string srcPath in options.sources) {
                 if (string.IsNullOrEmpty(destPath))
                     destPath = Path.GetDirectoryName(srcPath)!;
-                unpacker ??= new UnityPackageUnpacker(destPath, options.GlobFilters, options.CanReplace);
+                unpacker ??= new UnityPackageUnpacker(destPath, options.GlobFilters, options.CanReplace, options.SkipProbing);
                 using var srcStream = File.OpenRead(srcPath);
                 unpacker.Extract(srcStream);
             }
@@ -104,11 +104,11 @@ namespace JLChnToZ.UnityPackageUtil {
             return false;
         }
 
-        public UnityPackageUnpacker(string? destFolder, Glob[]? filters, bool? replace) {
+        public UnityPackageUnpacker(string? destFolder, Glob[]? filters, bool? replace, bool skipGuidProbing) {
             this.destFolder = destFolder;
             this.filters = filters;
             this.replace = replace;
-            GatherDuplicateGuids();
+            if (!skipGuidProbing) GatherDuplicateGuids();
         }
 
         public void Extract(Stream stream) {
@@ -132,27 +132,26 @@ namespace JLChnToZ.UnityPackageUtil {
         }
 
         private void GatherDuplicateGuids() {
-            if (!string.IsNullOrEmpty(destFolder) && Directory.Exists(destFolder)) {
-                var directoryQueue = new Queue<string>();
-                directoryQueue.Enqueue(Path.Combine(destFolder, "Assets"));
-                directoryQueue.Enqueue(Path.Combine(destFolder, "Packages"));
-                directoryQueue.Enqueue(Path.Combine(destFolder, "Library/PackageCache"));
-                while (directoryQueue.TryDequeue(out string? directory)) {
-                    if (!Directory.Exists(directory)) continue;
-                    string dirName = Path.GetFileName(directory);
-                    if (dirName.EndsWith('~')) continue;
-                    if (dirName.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) continue;
-                    if (string.Equals(dirName, "cvs", StringComparison.OrdinalIgnoreCase)) continue;
-                    if (dirName.StartsWith('.') && !Path.GetRelativePath(destFolder, directory).Replace('\\', '/').StartsWith("Assets/StreamingAssets")) continue;
-                    foreach (string subDir in Directory.EnumerateDirectories(directory))
-                        directoryQueue.Enqueue(subDir);
-                    foreach (string assetPath in Directory.EnumerateFiles(directory, "*.meta")) {
-                        if (!Utils.TryFindGuidFromFile(assetPath[..^5], out _, out var guid)) continue;
-                        if (existingGuids.TryGetValue(guid, out string? path))
-                            Console.WriteLine($"(Warning) Duplicate GUID found on destination: {guid}\nExisting: {path}\nNew: {Path.GetRelativePath(destFolder, assetPath)}");
-                        else
-                            existingGuids.Add(guid, Path.GetRelativePath(destFolder, assetPath));
-                    }
+            if (string.IsNullOrEmpty(destFolder) || !Directory.Exists(destFolder)) return;
+            var directoryQueue = new Queue<string>();
+            directoryQueue.Enqueue(Path.Combine(destFolder, "Assets"));
+            directoryQueue.Enqueue(Path.Combine(destFolder, "Packages"));
+            directoryQueue.Enqueue(Path.Combine(destFolder, "Library/PackageCache"));
+            while (directoryQueue.TryDequeue(out string? directory)) {
+                if (!Directory.Exists(directory)) continue;
+                string dirName = Path.GetFileName(directory);
+                if (dirName.EndsWith('~')) continue;
+                if (dirName.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) continue;
+                if (string.Equals(dirName, "cvs", StringComparison.OrdinalIgnoreCase)) continue;
+                if (dirName.StartsWith('.') && !Path.GetRelativePath(destFolder, directory).Replace('\\', '/').StartsWith("Assets/StreamingAssets")) continue;
+                foreach (string subDir in Directory.EnumerateDirectories(directory))
+                    directoryQueue.Enqueue(subDir);
+                foreach (string assetPath in Directory.EnumerateFiles(directory, "*.meta")) {
+                    if (!Utils.TryFindGuidFromFile(assetPath[..^5], out _, out var guid)) continue;
+                    if (existingGuids.TryGetValue(guid, out string? path))
+                        Console.WriteLine($"(Warning) Duplicate GUID found on destination: {guid}\nExisting: {path}\nNew: {Path.GetRelativePath(destFolder, assetPath)}");
+                    else
+                        existingGuids.Add(guid, Path.GetRelativePath(destFolder, assetPath));
                 }
             }
         }
