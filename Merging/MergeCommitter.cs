@@ -41,28 +41,40 @@ namespace JLChnToZ.UnityPackageUtil {
                     var operation = plan.operations[i];
                     beforeApply?.Invoke(i, operation);
                     string target = ResolveDestinationPath(root, rootPrefix, operation.RelativePath);
-                    if (operation.Action == MergeAction.Deleted) {
-                        if (File.Exists(target)) File.Delete(target);
-                        else if (Directory.Exists(target)) Directory.Delete(target);
-                    } else if (operation.StagedPath != null) {
-                        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                        if (Directory.Exists(operation.StagedPath)) {
-                            Directory.CreateDirectory(target);
-                        } else {
-                            File.Copy(operation.StagedPath, target, true);
-                        }
+                    switch (operation.Action) {
+                        case MergeAction.Deleted:
+                            if (File.Exists(target)) File.Delete(target);
+                            else if (Directory.Exists(target)) Directory.Delete(target);
+                            break;
+                        default:
+                            if (operation.StagedPath != null) {
+                                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                                if (Directory.Exists(operation.StagedPath)) {
+                                    Directory.CreateDirectory(target);
+                                } else {
+                                    File.Copy(operation.StagedPath, target, true);
+                                }
+                            }
+
+                            break;
                     }
                 }
                 foreach (var operation in plan.operations) {
                     string target = ResolveDestinationPath(root, rootPrefix, operation.RelativePath);
-                    if (operation.Action == MergeAction.Deleted) {
-                        if (File.Exists(target) || Directory.Exists(target))
-                            throw new IOException($"Deleted merge target still exists: {operation.RelativePath}");
-                    } else if (operation.StagedPath != null) {
-                        bool same = Directory.Exists(operation.StagedPath)
-                            ? Directory.Exists(target)
-                            : MergeFileComparer.AreEqual(operation.StagedPath, target);
-                        if (!same) throw new IOException($"Merged output verification failed: {operation.RelativePath}");
+                    switch (operation.Action) {
+                        case MergeAction.Deleted:
+                            if (File.Exists(target) || Directory.Exists(target))
+                                throw new IOException($"Deleted merge target still exists: {operation.RelativePath}");
+                            break;
+                        default:
+                            if (operation.StagedPath != null) {
+                                bool same = Directory.Exists(operation.StagedPath)
+                                    ? Directory.Exists(target)
+                                    : MergeFileComparer.AreEqual(operation.StagedPath, target);
+                                if (!same) throw new IOException($"Merged output verification failed: {operation.RelativePath}");
+                            }
+
+                            break;
                     }
                 }
             } catch {
@@ -72,10 +84,14 @@ namespace JLChnToZ.UnityPackageUtil {
                     string backup = Path.Combine(backupRoot, $"{i}.backup");
                     if (File.Exists(target)) File.Delete(target);
                     else if (Directory.Exists(target) && !Directory.Exists(backup)) {
-                        if (Directory.GetFileSystemEntries(target).Length == 0)
-                            Directory.Delete(target);
-                        else
-                            Console.Error.WriteLine($"Warning: could not remove nonempty directory during rollback: {target}");
+                        switch (Directory.GetFileSystemEntries(target).Length) {
+                            case 0:
+                                Directory.Delete(target);
+                                break;
+                            default:
+                                Console.Error.WriteLine($"Warning: could not remove nonempty directory during rollback: {target}");
+                                break;
+                        }
                     }
                     if (File.Exists(backup)) {
                         Directory.CreateDirectory(Path.GetDirectoryName(target)!);

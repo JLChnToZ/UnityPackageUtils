@@ -29,9 +29,10 @@ namespace JLChnToZ.UnityPackageUtil {
                 File.WriteAllText(metaPath, entry.meta as string ?? string.Empty, Utils.utf8NoBOMEncoding);
                 inventory.Add(new(entry.guid, path, assetPath, metaPath));
             }
-            if (inventory.Count == 0)
-                throw new InvalidDataException($"No valid assets were found in Unity package: {packagePath}");
-            return inventory;
+            return inventory.Count switch {
+                0 => throw new InvalidDataException($"No valid assets were found in Unity package: {packagePath}"),
+                _ => inventory,
+            };
         }
 
         public static MergeInventory FromProject(string projectRoot) {
@@ -91,9 +92,10 @@ namespace JLChnToZ.UnityPackageUtil {
                 if (normalized.Length > 0) normalized.Append('/');
                 normalized.Append(part);
             }
-            if (normalized.Length == 0)
-                throw new InvalidDataException($"Package path is empty: {path}");
-            return normalized.ToString();
+            return normalized.Length switch {
+                0 => throw new InvalidDataException($"Package path is empty: {path}"),
+                _ => normalized.ToString(),
+            };
         }
     }
 }

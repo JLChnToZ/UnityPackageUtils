@@ -17,9 +17,11 @@ namespace JLChnToZ.UnityPackageUtil {
             for (int i = 0; i <= relativePath.Length; i++) {
                 if (i < relativePath.Length && relativePath[i] != '/' && relativePath[i] != '\\') continue;
                 int length = i - start;
-                if (length == 0 || length == 2 &&
-                    relativePath[start] == '.' && relativePath[start + 1] == '.')
-                    throw new InvalidDataException($"Unsafe merge path: {relativePath}");
+                switch (length) {
+                    case 0:
+                    case 2 when relativePath[start] == '.' && relativePath[start + 1] == '.':
+                        throw new InvalidDataException($"Unsafe merge path: {relativePath}");
+                }
                 start = i + 1;
             }
             operations.Add(new(relativePath, stagedPath, action, existingHash));

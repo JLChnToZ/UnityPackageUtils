@@ -107,10 +107,12 @@ namespace JLChnToZ.UnityPackageUtil {
                     return true;
                 }
                 var choice = resolver.Resolve($"{identity}: upstream deleted the asset, but it was changed or added locally");
-                if (choice == MergeChoice.Local) return true;
-                if (choice == MergeChoice.Upstream) {
-                    AddDeletion(plan, touched, localAsset.path, localInventory, result);
-                    return true;
+                switch (choice) {
+                    case MergeChoice.Local:
+                        return true;
+                    case MergeChoice.Upstream:
+                        AddDeletion(plan, touched, localAsset.path, localInventory, result);
+                        return true;
                 }
                 aborted = choice == MergeChoice.Abort;
                 result.AddIssue($"{identity}: locally modified upstream deletion is unresolved.", MergeExitCode.Conflict);
@@ -130,10 +132,12 @@ namespace JLChnToZ.UnityPackageUtil {
 
             if (oldAsset == null && localAsset != null && !AssetsEqual(localAsset, newAsset)) {
                 var choice = resolver.Resolve($"{identity}: both the destination and new upstream package added the same GUID");
-                if (choice == MergeChoice.None || choice == MergeChoice.Abort) {
-                    aborted = choice == MergeChoice.Abort;
-                    result.AddIssue($"{identity}: conflicting additions are unresolved.", MergeExitCode.Conflict);
-                    return false;
+                switch (choice) {
+                    case MergeChoice.None:
+                    case MergeChoice.Abort:
+                        aborted = choice == MergeChoice.Abort;
+                        result.AddIssue($"{identity}: conflicting additions are unresolved.", MergeExitCode.Conflict);
+                        return false;
                 }
                 var selected = choice == MergeChoice.Local ? localAsset : newAsset;
                 string outputPath = choice == MergeChoice.Local ? localAsset.path : newAsset.path;
@@ -146,12 +150,15 @@ namespace JLChnToZ.UnityPackageUtil {
                 return false;
             if (localInventory.TryGetPath(targetPath, out var owner) && owner != guid) {
                 var choice = resolver.Resolve($"{identity}: target path '{targetPath}' belongs to another destination GUID {owner:N}");
-                if (choice == MergeChoice.None || choice == MergeChoice.Abort) {
-                    aborted = choice == MergeChoice.Abort;
-                    result.AddIssue($"{identity}: path collision at '{targetPath}' is unresolved.", MergeExitCode.Conflict);
-                    return false;
+                switch (choice) {
+                    case MergeChoice.None:
+                    case MergeChoice.Abort:
+                        aborted = choice == MergeChoice.Abort;
+                        result.AddIssue($"{identity}: path collision at '{targetPath}' is unresolved.", MergeExitCode.Conflict);
+                        return false;
+                    case MergeChoice.Local:
+                        return true;
                 }
-                if (choice == MergeChoice.Local) return true;
             }
 
             string resultFolder = Path.Combine(session.resultRoot, guid.ToString("N"));
@@ -183,13 +190,13 @@ namespace JLChnToZ.UnityPackageUtil {
                 return true;
             }
             var choice = resolver.Resolve($"{identity}: both destination and upstream changed the path ({local} vs {upstream})");
-            if (choice == MergeChoice.Local) {
-                path = local;
-                return true;
-            }
-            if (choice == MergeChoice.Upstream) {
-                path = upstream;
-                return true;
+            switch (choice) {
+                case MergeChoice.Local:
+                    path = local;
+                    return true;
+                case MergeChoice.Upstream:
+                    path = upstream;
+                    return true;
             }
             aborted = choice == MergeChoice.Abort;
             path = string.Empty;
@@ -237,13 +244,13 @@ namespace JLChnToZ.UnityPackageUtil {
             }
 
             var choice = resolver.Resolve($"{description}: both destination and upstream changed the same content");
-            if (choice == MergeChoice.Local) {
-                CopyAsset(local, output);
-                return output;
-            }
-            if (choice == MergeChoice.Upstream) {
-                CopyAsset(upstream, output);
-                return output;
+            switch (choice) {
+                case MergeChoice.Local:
+                    CopyAsset(local, output);
+                    return output;
+                case MergeChoice.Upstream:
+                    CopyAsset(upstream, output);
+                    return output;
             }
             aborted = choice == MergeChoice.Abort;
             result.AddIssue($"{description}: overlapping or binary content changes are unresolved.", MergeExitCode.Conflict);
@@ -257,20 +264,19 @@ namespace JLChnToZ.UnityPackageUtil {
                 var choice = resolver.Resolve(
                     $"{description}: both destination and upstream changed the same text",
                     output);
-                if (choice == MergeChoice.Edit) {
-                    if (!ReportRemainingConflictMarkers(output)) {
-                        Console.Error.WriteLine($"Resolved {description}; continuing with the edited file.");
+                switch (choice) {
+                    case MergeChoice.Edit:
+                        if (!ReportRemainingConflictMarkers(output)) {
+                            Console.Error.WriteLine($"Resolved {description}; continuing with the edited file.");
+                            return output;
+                        }
+                        continue;
+                    case MergeChoice.Local:
+                        CopyAsset(local, output);
                         return output;
-                    }
-                    continue;
-                }
-                if (choice == MergeChoice.Local) {
-                    CopyAsset(local, output);
-                    return output;
-                }
-                if (choice == MergeChoice.Upstream) {
-                    CopyAsset(upstream, output);
-                    return output;
+                    case MergeChoice.Upstream:
+                        CopyAsset(upstream, output);
+                        return output;
                 }
                 aborted = choice == MergeChoice.Abort;
                 result.AddIssue($"{description}: text changes are unresolved.", MergeExitCode.Conflict);

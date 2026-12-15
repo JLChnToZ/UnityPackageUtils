@@ -51,11 +51,14 @@ namespace JLChnToZ.UnityPackageUtil {
         public bool? CanReplace => DryRun ? false : ReplaceAll ? true : KeepAll ? false : null;
 
         private static string[] CopyValues(IEnumerable<string>? values) {
-            if (values == null) return Array.Empty<string>();
-            if (values is ICollection<string> collection) {
-                string[] result = new string[collection.Count];
-                collection.CopyTo(result, 0);
-                return result;
+            switch (values) {
+                case null:
+                    return Array.Empty<string>();
+                case ICollection<string> collection: {
+                        string[] result = new string[collection.Count];
+                        collection.CopyTo(result, 0);
+                        return result;
+                    }
             }
             var list = new List<string>();
             foreach (string value in values) list.Add(value);

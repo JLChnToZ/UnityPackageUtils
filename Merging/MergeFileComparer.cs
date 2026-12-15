@@ -49,8 +49,14 @@ namespace JLChnToZ.UnityPackageUtil {
             if (count == 0) return true;
             int control = 0;
             foreach (byte value in buffer[..count]) {
-                if (value == 0) return false;
-                if (value < 9 || value > 13 && value < 32) control++;
+                switch (value) {
+                    case 0:
+                        return false;
+                    case < 9:
+                    case > 13 and < 32:
+                        control++;
+                        break;
+                }
             }
             return control <= count / 100;
         }

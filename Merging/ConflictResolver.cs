@@ -73,33 +73,33 @@ namespace JLChnToZ.UnityPackageUtil {
                 : "Choose (L = Local, U = Upstream, Shift+L/U = all, Q = abort): ");
             while (true) {
                 var key = input.ReadKey();
-                if (key.Key == ConsoleKey.L) {
-                    Console.Error.WriteLine("L");
-                    if (key.Modifiers.HasFlag(ConsoleModifiers.Shift)) chooseAll = MergeChoice.Local;
-                    return MergeChoice.Local;
-                }
-                if (key.Key == ConsoleKey.U) {
-                    Console.Error.WriteLine("U");
-                    if (key.Modifiers.HasFlag(ConsoleModifiers.Shift)) chooseAll = MergeChoice.Upstream;
-                    return MergeChoice.Upstream;
-                }
-                if (canEdit && key.Key == ConsoleKey.E) {
-                    Console.Error.WriteLine("E");
-                    if (!editor.TryOpen(editablePath!, out string error)) {
-                        Console.Error.WriteLine($"Failed to open conflict file in the configured editor: {error}");
-                        Console.Error.Write("Choose another action (L/U/E/Q): ");
-                        continue;
-                    }
-                    Console.Error.WriteLine($"Opened: {editablePath}");
-                    Console.Error.Write("Save and close the file, then press Enter to validate and continue merging: ");
-                    input.WaitForEnter();
-                    Console.Error.WriteLine();
-                    return MergeChoice.Edit;
-                }
-                if (key.Key == ConsoleKey.Q || key.Key == ConsoleKey.Escape) {
-                    Console.Error.WriteLine("Q");
-                    chooseAll = MergeChoice.Abort;
-                    return MergeChoice.Abort;
+                switch (key.Key) {
+                    case ConsoleKey.L:
+                        Console.Error.WriteLine("L");
+                        if (key.Modifiers.HasFlag(ConsoleModifiers.Shift)) chooseAll = MergeChoice.Local;
+                        return MergeChoice.Local;
+                    case ConsoleKey.U:
+                        Console.Error.WriteLine("U");
+                        if (key.Modifiers.HasFlag(ConsoleModifiers.Shift)) chooseAll = MergeChoice.Upstream;
+                        return MergeChoice.Upstream;
+                    case ConsoleKey.Q:
+                    case ConsoleKey.Escape:
+                        Console.Error.WriteLine("Q");
+                        chooseAll = MergeChoice.Abort;
+                        return MergeChoice.Abort;
+                    case ConsoleKey.E:
+                        if (!canEdit) continue;
+                        Console.Error.WriteLine("E");
+                        if (!editor.TryOpen(editablePath!, out string error)) {
+                            Console.Error.WriteLine($"Failed to open conflict file in the configured editor: {error}");
+                            Console.Error.Write("Choose another action (L/U/E/Q): ");
+                            continue;
+                        }
+                        Console.Error.WriteLine($"Opened: {editablePath}");
+                        Console.Error.Write("Save and close the file, then press Enter to validate and continue merging: ");
+                        input.WaitForEnter();
+                        Console.Error.WriteLine();
+                        return MergeChoice.Edit;
                 }
             }
         }

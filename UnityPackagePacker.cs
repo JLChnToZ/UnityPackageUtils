@@ -24,7 +24,11 @@ namespace JLChnToZ.UnityPackageUtil {
                 return compressionLevel;
             }
             set {
-                if (value < 0 || value > 9) throw new ArgumentOutOfRangeException(nameof(value));
+                switch (value) {
+                    case < 0:
+                    case > 9:
+                        throw new ArgumentOutOfRangeException(nameof(value));
+                }
                 compressionLevel = value;
                 gzipStream?.SetLevel(value);
             }
@@ -109,18 +113,25 @@ namespace JLChnToZ.UnityPackageUtil {
 
         public static void WriteFile(object src, string destPath, TarOutputStream destStream) {
             Stream stream;
-            if (src is Stream s)
-                stream = s;
-            else if (src is FileInfo file)
-                stream = file.OpenRead();
-            else if (src is string str) {
-                var sr = new StreamWriter(new MemoryStream(), Utils.utf8NoBOMEncoding, leaveOpen: true);
-                sr.Write(str);
-                sr.Flush();
-                stream = sr.BaseStream;
-                stream.Seek(0, SeekOrigin.Begin);
-            } else
-                throw new ArgumentException("Invalid argument type.", nameof(src));
+            switch (src) {
+                case Stream s:
+                    stream = s;
+                    break;
+                case FileInfo file:
+                    stream = file.OpenRead();
+                    break;
+                case string str: {
+                        var sr = new StreamWriter(new MemoryStream(), Utils.utf8NoBOMEncoding, leaveOpen: true);
+                        sr.Write(str);
+                        sr.Flush();
+                        stream = sr.BaseStream;
+                        stream.Seek(0, SeekOrigin.Begin);
+                        break;
+                    }
+
+                default:
+                    throw new ArgumentException("Invalid argument type.", nameof(src));
+            }
             using (stream) WriteFile(stream, destPath, destStream);
         }
 
@@ -148,22 +159,25 @@ namespace JLChnToZ.UnityPackageUtil {
                 pendingStack.Push((new DirectoryInfo(Directory.GetCurrentDirectory()), false));
             while (pendingStack.Count > 0) {
                 var (info, isUnityPackage) = pendingStack.Pop();
-                if (info is FileInfo fileInfo) {
-                    if (!isUnityPackage) {
-                        VaildateFileEntry(info);
-                        continue;
-                    }
-                    using var fs = fileInfo.OpenRead();
-                    foreach (var entry in UnityPackageUnpacker.EnumerateUnityPackage(fs)) {
-                        if (!ValidateEntry(entry.path, entry.guid)) continue;
-                        assetEntries[entry.guid] = entry;
-                    }
-                    continue;
-                }
-                if (info is DirectoryInfo dirInfo) {
-                    foreach (var entry in dirInfo.EnumerateFileSystemInfos())
-                        VaildateFileEntry(entry);
-                    continue;
+                switch (info) {
+                    case FileInfo fileInfo: {
+                            if (!isUnityPackage) {
+                                VaildateFileEntry(info);
+                                continue;
+                            }
+                            using var fs = fileInfo.OpenRead();
+                            foreach (var entry in UnityPackageUnpacker.EnumerateUnityPackage(fs)) {
+                                if (!ValidateEntry(entry.path, entry.guid)) continue;
+                                assetEntries[entry.guid] = entry;
+                            }
+                            continue;
+                        }
+
+                    case DirectoryInfo dirInfo: {
+                            foreach (var entry in dirInfo.EnumerateFileSystemInfos())
+                                VaildateFileEntry(entry);
+                            continue;
+                        }
                 }
             }
         }
