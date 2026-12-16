@@ -46,5 +46,21 @@ namespace JLChnToZ.UnityPackageUtil {
                 }
             }
         }
+
+        public static void ReportFile(string action, string fileName) {
+            string message = $"{action}: {fileName}";
+            if (Console.IsOutputRedirected) {
+                Console.WriteLine(message);
+                return;
+            }
+            int width = Console.WindowWidth - 1;
+            if (message.Length > width) {
+                int excess = message.Length - width;
+                if (excess < fileName.Length)
+                    fileName = "..." + fileName[(excess + 3)..];
+                message = $"{action}: {fileName}";
+            }
+            Console.Error.Write($"\r\x1b[K{message}");
+        }
     }
 }

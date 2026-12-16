@@ -49,7 +49,7 @@ namespace JLChnToZ.UnityPackageUtil {
             if (srcPath == null || srcPath.Length == 0) {
                 Console.WriteLine("No source specified, will pack current directory");
                 string cwd = Path.GetDirectoryName(Path.Combine(Directory.GetCurrentDirectory(), destPath))!;
-                if (IsUnityProject(cwd))
+                if (UnityAssetIO.IsUnityProject(cwd))
                     srcPath = new string[] {
                     Path.Combine(cwd, "Assets"),
                     Path.Combine(cwd, "Packages"),
@@ -69,11 +69,6 @@ namespace JLChnToZ.UnityPackageUtil {
             }
             return 0;
         }
-
-        private static bool IsUnityProject(string path) =>
-            Directory.Exists(Path.Join(path, "Assets")) &&
-            Directory.Exists(Path.Join(path, "Packages")) &&
-            File.Exists(Path.Join(path, "ProjectSettings", "ProjectVersion.txt"));
 
         private static string FindUnityProjectRootPath(string[]? filePaths) {
             ArraySegment<string> rootPathSplitted = default;
@@ -104,7 +99,7 @@ namespace JLChnToZ.UnityPackageUtil {
             if (rootPathSplitted.Array == null) return cwd;
             while (rootPathSplitted.Array != null && rootPathSplitted.Count > 0) {
                 string currentDirectory = string.Join(Path.DirectorySeparatorChar, rootPathSplitted.Array, 0, rootPathSplitted.Count);
-                if (IsUnityProject(currentDirectory))
+                if (UnityAssetIO.IsUnityProject(currentDirectory))
                     return currentDirectory;
                 rootPathSplitted = new ArraySegment<string>(rootPathSplitted.Array, 0, rootPathSplitted.Count - 1);
             }
@@ -166,7 +161,7 @@ namespace JLChnToZ.UnityPackageUtil {
                                 continue;
                             }
                             using var fs = fileInfo.OpenRead();
-                            foreach (var entry in UnityPackageUnpacker.EnumerateUnityPackage(fs)) {
+                            foreach (var entry in UnityAssetIO.EnumeratePackage(fs)) {
                                 if (!ValidateEntry(entry.path, entry.guid)) continue;
                                 assetEntries[entry.guid] = entry;
                             }

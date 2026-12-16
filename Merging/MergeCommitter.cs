@@ -109,10 +109,10 @@ namespace JLChnToZ.UnityPackageUtil {
 
         private static string ResolveDestinationPath(string root, string rootPrefix, string relativePath) {
             string result = Path.GetFullPath(Path.Combine(root, relativePath.Replace('/', Path.DirectorySeparatorChar)));
-            if (!result.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(result, root, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException($"Merge path escapes destination: {relativePath}");
-            return result;
+            return !result.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(result, root, StringComparison.OrdinalIgnoreCase)
+                ? throw new InvalidDataException($"Merge path escapes destination: {relativePath}")
+                : result;
         }
 
         private static void CopyDirectory(string source, string destination) {

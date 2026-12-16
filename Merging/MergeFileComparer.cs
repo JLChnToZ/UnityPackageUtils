@@ -37,10 +37,7 @@ namespace JLChnToZ.UnityPackageUtil {
             return Convert.ToHexString(SHA256.HashData(stream));
         }
 
-        public static string? Fingerprint(string path) {
-            if (Directory.Exists(path)) return "directory";
-            return Hash(path);
-        }
+        public static string? Fingerprint(string path) => Directory.Exists(path) ? "directory" : Hash(path);
 
         public static bool IsLikelyText(string path) {
             using var stream = File.OpenRead(path);

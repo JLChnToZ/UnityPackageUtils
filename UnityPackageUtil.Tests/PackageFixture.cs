@@ -33,9 +33,7 @@ namespace UnityPackageUtil.Tests {
                 CompressLevel = 5,
                 ReplaceAll = true,
             };
-            if (UnityPackagePacker.Pack(options) != 0)
-                throw new InvalidOperationException("Failed to create package fixture.");
-            return package;
+            return UnityPackagePacker.Pack(options) != 0 ? throw new InvalidOperationException("Failed to create package fixture.") : package;
         }
 
         public static void WriteAsset(string project, string relativePath, string contents, string? guid = null) {

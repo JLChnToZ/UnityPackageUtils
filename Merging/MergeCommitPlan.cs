@@ -10,8 +10,8 @@ namespace JLChnToZ.UnityPackageUtil {
 
         public void Add(string relativePath, string? stagedPath, MergeAction action, string? existingHash) {
             if (Path.IsPathRooted(relativePath) || relativePath.Length == 0 ||
-                relativePath.StartsWith("/", StringComparison.Ordinal) ||
-                relativePath.StartsWith("\\", StringComparison.Ordinal))
+                relativePath.StartsWith('/') ||
+                relativePath.StartsWith('\\'))
                 throw new InvalidDataException($"Unsafe merge path: {relativePath}");
             int start = 0;
             for (int i = 0; i <= relativePath.Length; i++) {

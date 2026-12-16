@@ -87,7 +87,7 @@ namespace JLChnToZ.UnityPackageUtil {
             HashSet<string> touched,
             MergeResult result, out bool aborted) {
             aborted = false;
-            string identity = $"{guid:N} ({newAsset?.path ?? oldAsset?.path ?? localAsset?.path ?? "unknown"})";
+            string identity = $"{guid} ({newAsset?.path ?? oldAsset?.path ?? localAsset?.path ?? "unknown"})";
             if (oldAsset == null && newAsset == null) return true;
             if (localAsset != null && Directory.Exists(localAsset.assetPath)) {
                 if (newAsset == null) {
@@ -149,7 +149,7 @@ namespace JLChnToZ.UnityPackageUtil {
             if (!TryMergePath(oldAsset?.path, newAsset.path, localAsset?.path, identity, resolver, result, out string targetPath, out aborted))
                 return false;
             if (localInventory.TryGetPath(targetPath, out var owner) && owner != guid) {
-                var choice = resolver.Resolve($"{identity}: target path '{targetPath}' belongs to another destination GUID {owner:N}");
+                var choice = resolver.Resolve($"{identity}: target path '{targetPath}' belongs to another destination GUID {owner}");
                 switch (choice) {
                     case MergeChoice.None:
                     case MergeChoice.Abort:
@@ -173,7 +173,7 @@ namespace JLChnToZ.UnityPackageUtil {
                 metaOutput, identity + " metadata", resolver, yamlRunner, textMerger, result, out aborted);
             if (aborted || chosenMeta == null) return false;
             StageFinalPair(targetPath, chosenAsset, chosenMeta, localAsset, localInventory, plan, touched);
-            result.AddMessage($"{targetPath} ({guid:N})");
+            result.AddMessage($"{targetPath} ({guid})");
             return true;
         }
 
@@ -401,8 +401,7 @@ namespace JLChnToZ.UnityPackageUtil {
             if (left == null || right == null) return left == right;
             bool leftDirectory = Directory.Exists(left);
             bool rightDirectory = Directory.Exists(right);
-            if (leftDirectory || rightDirectory) return leftDirectory == rightDirectory;
-            return MergeFileComparer.AreEqual(left, right);
+            return leftDirectory || rightDirectory ? leftDirectory == rightDirectory : MergeFileComparer.AreEqual(left, right);
         }
 
         private static void CopyAsset(string source, string output) {
